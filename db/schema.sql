@@ -44,3 +44,28 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 );
 CREATE TABLE IF NOT EXISTS settings (id text PRIMARY KEY, value jsonb NOT NULL);
 INSERT INTO settings(id,value) VALUES ('business','{"name":"বাংলা বিজনেস","subtitle":"ব্যবসার প্রতিটি হিসাব, এক জায়গায়"}') ON CONFLICT DO NOTHING;
+
+-- Additive migration for multi-shop support. Existing transactions and expenses
+-- intentionally remain unassigned (NULL) for owner review.
+CREATE TABLE IF NOT EXISTS shops (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ name text NOT NULL UNIQUE,
+ address text NOT NULL DEFAULT '',
+ phone text NOT NULL DEFAULT '',
+ active boolean NOT NULL DEFAULT true,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS shop_staff (
+ shop_id uuid NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+ user_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+ slot smallint NOT NULL CHECK(slot IN (1,2)),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(shop_id,slot),
+ UNIQUE(shop_id,user_id)
+);
+CREATE INDEX IF NOT EXISTS shop_staff_user_idx ON shop_staff(user_id);
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS shop_id uuid REFERENCES shops(id) ON DELETE RESTRICT;
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS shop_id uuid REFERENCES shops(id) ON DELETE RESTRICT;
+CREATE INDEX IF NOT EXISTS transactions_shop_date_idx ON transactions(shop_id,date DESC) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS expenses_shop_date_idx ON expenses(shop_id,date DESC);
