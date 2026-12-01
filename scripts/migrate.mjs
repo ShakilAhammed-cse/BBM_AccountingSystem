@@ -2,4 +2,16 @@ import postgres from 'postgres';
 import {readFile} from 'node:fs/promises';
 if (!process.env.DATABASE_URL) throw Error('DATABASE_URL is required');
 const sql=postgres(process.env.DATABASE_URL,{max:1});
-try { await sql.begin(async tx=>{await tx.unsafe(await readFile(new URL('../db/schema.sql',import.meta.url),'utf8'));}); console.log('Schema migration complete.'); } finally {await sql.end();}
+const orderStatusOnly = process.argv.includes('--order-status-only');
+try {
+  await sql.begin(async tx => {
+    await tx`SET LOCAL lock_timeout = '5s'`;
+    if (!orderStatusOnly) {
+      await tx.unsafe(await readFile(new URL('../db/schema.sql', import.meta.url), 'utf8'));
+    }
+    await tx.unsafe(await readFile(new URL('../db/order-status.sql', import.meta.url), 'utf8'));
+  });
+  console.log('Schema migration complete.');
+} finally {
+  await sql.end();
+}
