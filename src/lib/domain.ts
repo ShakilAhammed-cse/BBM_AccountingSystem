@@ -16,3 +16,7 @@ export function presetRange(preset:string,base=today()):{from:string;to:string}|
 export function currentMonth(){return today().slice(0,7);}
 /** Inclusive start, exclusive end of a YYYY-MM month. */
 export function monthBounds(month:string){const start=`${month}-01`;const d=new Date(start+'T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+1);return {start,end:d.toISOString().slice(0,10)};}
+/** "2026-12" -> "Dec/26", the way the paper chart writes the month. */
+export function monthLabel(month:string){const [y,m]=month.split('-');const names=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];return `${names[Number(m)-1]??m}/${y.slice(2)}`;}
+/** Every date of a month, like the rows of the paper sheet. */
+export function monthDays(month:string){const {start,end}=monthBounds(month);const out:string[]=[];for(let d=start;d<end;d=addDays(d,1))out.push(d);return out;}

@@ -3,3 +3,4 @@
 .status-select{padding:6px 8px;border-radius:8px;border:1px solid #cbd5e1;font-weight:700;background:#fff;cursor:pointer}
 .status-select.confirmed,.pill.status.confirmed{background:#eff6ff;color:#1e40af;border-color:#bfdbfe}.status-select.delivered,.pill.status.delivered{background:#d1fae5;color:#065f46;border-color:#a7f3d0}.status-select.returned,.pill.status.returned{background:#fef3c7;color:#92400e;border-color:#fde68a}.status-select.cancelled,.pill.status.cancelled{background:#fee2e2;color:#991b1b;border-color:#fecaca}
 .rate-form{display:flex;gap:6px;align-items:center}.rate-form input{width:80px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px}.rate-form select{padding:6px;border:1px solid #cbd5e1;border-radius:8px}.rate-form .btn{padding:6px 10px}
+.sheet th{color:#172033;font-size:13px;border-right:1px solid #e5e7eb}.sheet td{border-right:1px solid #f1f5f9}.sheet tr.empty td{color:#94a3b8}

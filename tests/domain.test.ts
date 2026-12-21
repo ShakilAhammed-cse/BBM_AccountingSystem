@@ -9,3 +9,5 @@ test('date presets',()=>{assert.deepEqual(presetRange('last_month','2026-03-15')
 test('commission: fixed per delivery and percent of sale',()=>{assert.equal(commissionFor('fixed',5000,123400),5000);assert.equal(commissionFor('percent',250,100000),2500);assert.equal(commissionFor(null,null,100),0)});
 test('old orders without status count as confirmed',()=>{assert.equal(effectiveStatus(null),'confirmed');assert.equal(effectiveStatus('returned'),'returned');assert.equal(effectiveStatus('bogus'),'confirmed')});
 test('conversion rate',()=>{assert.equal(conversion(45,120),'৩৭.৫%');assert.equal(conversion(3,0),'—')});
+import {monthLabel,monthDays} from '../src/lib/domain';
+test('paper-style month label and month days',()=>{assert.equal(monthLabel('2026-12'),'Dec/26');assert.equal(monthDays('2026-02').length,28);assert.equal(monthDays('2026-12').length,31);assert.equal(monthDays('2026-12')[30],'2026-12-31')});

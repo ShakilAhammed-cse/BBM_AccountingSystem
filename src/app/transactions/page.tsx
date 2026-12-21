@@ -43,7 +43,7 @@ export default async function Transactions({searchParams}:{searchParams:Promise<
     await setOrderStatus(actor, String(formData.get('id') ?? ''), formData.get('status'));
     revalidatePath('/transactions');
   }
-  return <AppShell user={user}><div className="section-title"><h1>অর্ডার লিস্ট</h1><Link className="btn" href="/transactions/new">+ নতুন এন্ট্রি</Link></div>
+  return <AppShell user={user}><div className="section-title"><h1>Order List</h1><Link className="btn" href="/transactions/new">+ নতুন এন্ট্রি</Link></div>
     <form className="filters">
       <input name="order" defaultValue={orderNo} placeholder="Order ID" list="order-ids" inputMode="numeric"/>
       <datalist id="order-ids">{orderIds.map((o:any)=><option key={o.order_no} value={o.order_no}/>)}</datalist>
@@ -58,7 +58,7 @@ export default async function Transactions({searchParams}:{searchParams:Promise<
       <div className="actions"><button className="btn secondary">ফিল্টার</button><Link className="btn secondary" href="/transactions">রিসেট</Link></div>
     </form>
     <p className="muted">মোট {numberBn(rows.length)}টি অর্ডার{preset?` · ${from} থেকে ${to}`:''}</p>
-    <div className="table-wrap"><table><thead><tr><th>Order ID</th><th>তারিখ</th><th>দোকান</th><th>কাস্টমারের নাম</th><th>মোবাইল</th><th>পণ্যের বিবরণ</th><th>ক্রয়মূল্য</th><th>অতিরিক্ত খরচ</th><th>বিক্রয়মূল্য</th><th>স্টাফ কমিশন</th><th>নেট লাভ</th><th>বিক্রয়কারী স্টাফ</th><th>অর্ডার স্ট্যাটাস</th><th>অ্যাকশন</th></tr></thead>
+    <div className="table-wrap"><table className="sheet"><thead><tr><th>Order ID</th><th>Date</th><th>Shop</th><th>Customer Name</th><th>Mobile</th><th>Product Details</th><th>Purchase</th><th>Extra Expenses</th><th>Selling Price</th><th>Staff Commission</th><th>Net Profit</th><th>Selling Staff</th><th>Order Status</th><th>অ্যাকশন</th></tr></thead>
     <tbody>{rows.map((r:any)=>{const st=effectiveStatus(r.order_status);return <tr key={r.id}><td>#{r.order_no}</td><td>{shortDate(r.date)}</td><td>{r.shop}</td><td>{r.customer}</td><td>{r.phone}</td><td>{r.product}</td><td>{taka(r.purchase)}</td><td>{taka(r.extra)}</td><td>{taka(r.sale)}</td><td>{taka(r.staff_commission)}</td><td>{taka(Number(r.profit)-Number(r.staff_commission))}</td><td>{r.seller||<span className="muted">নির্ধারিত নয়</span>}</td>
       <td>{canStatus?<StatusSelect id={r.id} value={st} action={changeStatus}/>:<span className={`pill status ${st}`}>{STATUS_LABEL[st]}</span>}</td>
       <td><div className="actions">{(user.role==='owner'||(user.role==='admin'&&can(user,'edit_transactions')))&&<Link className="btn secondary" href={`/transactions/${r.id}/edit`}>Edit</Link>}{(user.role==='owner'||(user.role==='admin'&&can(user,'delete_transactions')))&&<form action={remove}><input type="hidden" name="id" value={r.id}/><button className="btn danger">Delete</button></form>}</div></td></tr>})}
