@@ -24,3 +24,19 @@ shop, and Staff can only choose shops to which they are assigned.
 Import the GitHub repository in Vercel and add `DATABASE_URL` as an Environment Variable. R2 variables are optional until file uploads are introduced. Run the schema migration once against the production Neon database before first use.
 
 Never commit `.env.local` or credentials.
+
+## Staff, order status and commission migration
+`npm run db:migrate` also applies `db/staff-commission.sql`. It is additive and
+safe to run more than once:
+- Order status becomes Confirmed / Delivered / Returned / Cancelled. Existing
+  orders keep an empty status and are shown and counted as Confirmed.
+- New `staff_id` (selling staff) and `commission` columns on transactions.
+  Existing orders stay "staff not assigned" until someone edits them.
+- New readable `order_no` (Order ID): existing orders are numbered oldest first,
+  new orders continue the sequence. No other value is changed.
+- Per-staff commission rate on users (fixed taka per delivery or % of sale).
+- New `call_logs` table for daily received calls.
+
+Commission is earned only on Delivered orders. The amount is fixed at the moment
+an order becomes Delivered using the staff's rate at that time; moving it to
+Returned/Cancelled removes it. Run the migration before deploying this code.

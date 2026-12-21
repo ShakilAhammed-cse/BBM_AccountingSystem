@@ -3,3 +3,9 @@ test('Bangla digits convert',()=>assert.equal(digits('১২৩৪৫'),'12345')
 test('money stores paisa',()=>{assert.equal(money('100'),10000);assert.equal(money('১০.৫০'),1050)});
 test('profit totals',()=>assert.deepEqual(totals([{sale:1000,purchase:600,extra:100}]),{sale:1000,purchase:600,extra:100,profit:300}));
 test('date validation',()=>assert.equal(validDate('২০২৬-১০-৩০'),'2026-10-30'));
+import {presetRange,addDays,monthBounds} from '../src/lib/domain';
+import {commissionFor,conversion,effectiveStatus} from '../src/lib/order-meta';
+test('date presets',()=>{assert.deepEqual(presetRange('last_month','2026-03-15'),{from:'2026-02-01',to:'2026-02-28'});assert.deepEqual(presetRange('7d','2026-03-03'),{from:'2026-02-25',to:'2026-03-03'});assert.equal(presetRange('',),null);assert.equal(addDays('2026-12-31',1),'2027-01-01');assert.deepEqual(monthBounds('2026-12'),{start:'2026-12-01',end:'2027-01-01'})});
+test('commission: fixed per delivery and percent of sale',()=>{assert.equal(commissionFor('fixed',5000,123400),5000);assert.equal(commissionFor('percent',250,100000),2500);assert.equal(commissionFor(null,null,100),0)});
+test('old orders without status count as confirmed',()=>{assert.equal(effectiveStatus(null),'confirmed');assert.equal(effectiveStatus('returned'),'returned');assert.equal(effectiveStatus('bogus'),'confirmed')});
+test('conversion rate',()=>{assert.equal(conversion(45,120),'৩৭.৫%');assert.equal(conversion(3,0),'—')});

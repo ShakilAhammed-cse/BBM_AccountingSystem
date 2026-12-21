@@ -1,0 +1,68 @@
+import AppShell from '@/components/AppShell';
+import {requireUser} from '@/lib/auth';
+import {sql} from '@/lib/db';
+import {audit} from '@/lib/audit';
+import {digits,numberBn,shortDate,today,validDate,currentMonth,monthBounds} from '@/lib/domain';
+import {conversion} from '@/lib/order-meta';
+import {redirect} from 'next/navigation';
+
+export default async function CallLog({searchParams}:{searchParams:Promise<Record<string,string|undefined>>}){
+  const user=await requireUser();const q=await searchParams;
+  const month=/^\d{4}-\d{2}$/.test(q.month||'')?q.month!:currentMonth();
+  const {start,end}=monthBounds(month);
+  const isStaff=user.role==='staff';
+  const staffFilter=isStaff?user.id:(q.staff||'');
+  const people=isStaff?[{id:user.id,name:user.name}]:await sql`SELECT id,name FROM users WHERE active=true ORDER BY (role='owner'),name`;
+
+  // One row per date and staff that has a call entry or an order.
+  const rows=await sql`
+    WITH o AS (
+      SELECT t.date,t.staff_id user_id,count(*)::int confirmed FROM transactions t
+      WHERE t.deleted_at IS NULL AND t.staff_id IS NOT NULL AND t.date>=${start} AND t.date<${end}
+      ${staffFilter?sql`AND t.staff_id=${staffFilter}`:sql``} GROUP BY t.date,t.staff_id
+    ), c AS (
+      SELECT date,user_id,calls FROM call_logs WHERE date>=${start} AND date<${end}
+      ${staffFilter?sql`AND user_id=${staffFilter}`:sql``}
+    )
+    SELECT COALESCE(c.date,o.date)::text date,COALESCE(c.user_id,o.user_id) user_id,u.name,c.calls,COALESCE(o.confirmed,0) confirmed
+    FROM c FULL OUTER JOIN o ON o.date=c.date AND o.user_id=c.user_id
+    JOIN users u ON u.id=COALESCE(c.user_id,o.user_id)
+    ORDER BY 1 DESC,u.name`;
+  const total=rows.reduce((a:any,r:any)=>({calls:a.calls+Number(r.calls||0),confirmed:a.confirmed+Number(r.confirmed)}),{calls:0,confirmed:0});
+
+  async function save(fd:FormData){
+    'use server';
+    const u=await requireUser();
+    let date:string,userId:string,calls:number;
+    try{
+      date=validDate(fd.get('date'));
+      userId=u.role==='staff'?u.id:String(fd.get('user_id')||'');
+      const raw=digits(fd.get('calls')).trim();
+      if(!/^\d{1,6}$/.test(raw))throw Error('কল সংখ্যা সঠিকভাবে লিখুন');
+      calls=Number(raw);
+      if(!userId)throw Error('স্টাফ নির্বাচন করুন');
+      if(!(await sql`SELECT 1 FROM users WHERE id=${userId}`).length)throw Error('স্টাফ পাওয়া যায়নি');
+    }catch(e){redirect('/calls?error='+encodeURIComponent(e instanceof Error?e.message:'সংরক্ষণ ব্যর্থ'))}
+    const old=(await sql`SELECT * FROM call_logs WHERE date=${date} AND user_id=${userId}`)[0];
+    const [row]=await sql`INSERT INTO call_logs(date,user_id,calls,created_by) VALUES(${date},${userId},${calls},${u.id})
+      ON CONFLICT(date,user_id) DO UPDATE SET calls=excluded.calls,updated_at=now() RETURNING *`;
+    await audit(u.id,old?'update':'create','call_log',String(row.id),old,row);
+    redirect(`/calls?month=${date.slice(0,7)}&saved=1`);
+  }
+
+  return <AppShell user={user}><div className="section-title"><h1>দৈনিক কল লগ</h1></div>
+    {q.error&&<div className="notice error">{q.error}</div>}{q.saved&&<div className="notice">কল সংখ্যা সংরক্ষণ হয়েছে।</div>}
+    <div className="card"><h2>কল এন্ট্রি</h2><form action={save}><div className="form-grid">
+      <div className="field"><label>তারিখ *</label><input type="date" name="date" defaultValue={today()} required/></div>
+      <div className="field"><label>স্টাফের নাম *</label><select name="user_id" required defaultValue={isStaff?user.id:''}>{!isStaff&&<option value="">স্টাফ নির্বাচন করুন</option>}{people.map((p:any)=><option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
+      <div className="field"><label>মোট রিসিভড কল *</label><input name="calls" inputMode="numeric" placeholder="যেমন: ৫০" required/></div>
+    </div><p className="muted">একই দিনের একই স্টাফের জন্য আবার এন্ট্রি দিলে আগের সংখ্যাটি নতুন সংখ্যা দিয়ে আপডেট হবে।</p><button className="btn success">সংরক্ষণ করুন</button></form></div>
+    <div className="spacer"/>
+    <form className="filters"><input type="month" name="month" defaultValue={month}/>{!isStaff&&<select name="staff" defaultValue={staffFilter}><option value="">সব স্টাফ</option>{people.map((p:any)=><option key={p.id} value={p.id}>{p.name}</option>)}</select>}<button className="btn secondary">দেখুন</button></form>
+    <div className="table-wrap"><table><thead><tr><th>তারিখ</th><th>স্টাফের নাম</th><th>মোট কল</th><th>কনফার্মড অর্ডার</th><th>কনভার্সন রেট</th></tr></thead>
+      <tbody>{rows.map((r:any)=><tr key={r.date+r.user_id}><td>{shortDate(r.date)}</td><td>{r.name}</td><td>{r.calls==null?<span className="muted">এন্ট্রি নেই</span>:numberBn(Number(r.calls))}</td><td>{numberBn(Number(r.confirmed))}</td><td>{conversion(Number(r.confirmed),Number(r.calls||0))}</td></tr>)}
+      {!rows.length&&<tr><td colSpan={5}>এই মাসে কোনো এন্ট্রি নেই।</td></tr>}</tbody>
+      {rows.length>0&&<tfoot><tr><td colSpan={2}>মোট</td><td>{numberBn(total.calls)}</td><td>{numberBn(total.confirmed)}</td><td>{conversion(total.confirmed,total.calls)}</td></tr></tfoot>}
+    </table></div>
+  </AppShell>;
+}
