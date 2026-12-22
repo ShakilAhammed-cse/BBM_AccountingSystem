@@ -6,7 +6,7 @@
 -- 1. Order status: Confirmed (default) / Delivered / Returned / Cancelled.
 ALTER TABLE transactions DROP CONSTRAINT IF EXISTS transactions_order_status_check;
 ALTER TABLE transactions ADD CONSTRAINT transactions_order_status_check
-  CHECK (order_status IN ('confirmed','delivered','returned','cancelled'));
+  CHECK (order_status IN ('pending','confirmed','shipped','delivered','returned','cancelled'));
 ALTER TABLE transactions ALTER COLUMN order_status SET DEFAULT 'confirmed';
 ALTER TABLE transactions ADD COLUMN IF NOT EXISTS status_updated_at timestamptz;
 

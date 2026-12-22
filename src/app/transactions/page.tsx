@@ -1,68 +1,132 @@
 import Link from 'next/link';
+import {revalidatePath} from 'next/cache';
 import AppShell from '@/components/AppShell';
 import StatusSelect from '@/components/StatusSelect';
-import {requireUser} from '@/lib/auth';
-import {sql} from '@/lib/db';
-import {can,taka,shortDate,digits,presetRange,DATE_PRESETS,numberBn} from '@/lib/domain';
+import TransactionForm from '@/components/TransactionForm';
+import {ConfirmButton, FilterForm} from '@/components/controls';
+import {Card, Chip, Empty, ExcelLinks, Field, MiniBar, Notice, PageHeader, Panel, Stat, btnPrimary, inputCls} from '@/components/ui';
 import {audit} from '@/lib/audit';
-import {revalidatePath} from 'next/cache';
-import {setOrderStatus,commissionSql} from '@/lib/order-status';
-import {ORDER_STATUSES,STATUS_LABEL,effectiveStatus,isOrderStatus} from '@/lib/order-meta';
-import {redirect} from 'next/navigation';
+import {requireUser} from '@/lib/auth';
+import {sum} from '@/lib/agg';
+import {sql} from '@/lib/db';
+import {DATE_PRESETS, can, digits, num, shortDate, taka, today} from '@/lib/domain';
+import {STATUS_META} from '@/lib/format';
+import {listOrders, type Order} from '@/lib/ledger';
+import {ORDER_STATUSES, STATUS_LABEL, isOrderStatus, rateText} from '@/lib/order-meta';
+import {setOrderStatus} from '@/lib/order-status';
+import {activeStaff, allShops, finish, idParam, rangeFrom, type Query} from '@/lib/pages';
+import {createTransaction, fieldsFor, orderFormOptions} from '@/lib/transactions';
 
-const isDate=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v);
+const LIMIT = 500;
 
-export default async function Transactions({searchParams}:{searchParams:Promise<Record<string,string|undefined>>}){
-  const user=await requireUser();const q=await searchParams;
-  const search=(q.search||'').trim(),product=(q.product||'').trim(),staff=q.staff||'',shop=q.shop||'',range=q.range||'';
-  const status=isOrderStatus(q.status)?q.status:'';
-  const orderNo=digits(q.order||'').replace(/\D/g,'');
-  const preset=presetRange(range);
-  const from=preset?preset.from:isDate(q.from||'')?q.from!:'',to=preset?preset.to:isDate(q.to||'')?q.to!:'';
-  const mine=user.role==='staff'?sql`AND (t.created_by=${user.id} OR t.staff_id=${user.id})`:sql``;
-  const rows=await sql`SELECT t.*,t.date::text date,${commissionSql()} staff_commission,u.name creator,su.name seller,COALESCE(s.name,'Unassigned') shop
-    FROM transactions t JOIN users u ON u.id=t.created_by LEFT JOIN users su ON su.id=t.staff_id LEFT JOIN shops s ON s.id=t.shop_id
-    WHERE t.deleted_at IS NULL ${mine}
-    ${orderNo?sql`AND t.order_no=${Number(orderNo)}`:sql``}
-    ${search?sql`AND (t.customer ILIKE ${'%'+search+'%'} OR t.phone ILIKE ${'%'+search+'%'})`:sql``}
-    ${from?sql`AND t.date>=${from}`:sql``} ${to?sql`AND t.date<=${to}`:sql``}
-    ${product?sql`AND t.product ILIKE ${'%'+product+'%'}`:sql``}
-    ${staff&&user.role!=='staff'?staff==='none'?sql`AND t.staff_id IS NULL`:sql`AND t.staff_id=${staff}`:sql``}
-    ${shop?sql`AND t.shop_id=${shop}`:sql``}
-    ${status?sql`AND COALESCE(t.order_status,'confirmed')=${status}`:sql``}
-    ORDER BY t.date DESC,t.created_at DESC LIMIT 500`;
-  const staffRows=user.role==='staff'?[]:await sql`SELECT id,name FROM users WHERE active=true ORDER BY name`;
-  const shops=await sql`SELECT id,name FROM shops ORDER BY active DESC,name`;
-  const orderIds=await sql`SELECT order_no FROM transactions t WHERE t.deleted_at IS NULL ${mine} ORDER BY order_no DESC LIMIT 300`;
-  const canStatus=can(user,'edit_transactions');
-  const sum=rows.reduce((a:any,r:any)=>({purchase:a.purchase+Number(r.purchase),extra:a.extra+Number(r.extra),sale:a.sale+Number(r.sale),commission:a.commission+Number(r.staff_commission),net:a.net+Number(r.profit)-Number(r.staff_commission)}),{purchase:0,extra:0,sale:0,commission:0,net:0});
-  async function remove(fd:FormData){'use server';const u=await requireUser();if(u.role==='staff'||(u.role==='admin'&&!can(u,'delete_transactions')))redirect('/transactions?error=unauthorized');const id=String(fd.get('id'));const old=(await sql`SELECT * FROM transactions WHERE id=${id} AND deleted_at IS NULL`)[0];if(old){await sql`UPDATE transactions SET deleted_at=now(),updated_by=${u.id},updated_at=now() WHERE id=${id}`;await audit(u.id,'delete','transaction',id,old,undefined)}redirect('/transactions?deleted=1')}
-  async function changeStatus(formData: FormData) {
+export default async function Orders({searchParams}: {searchParams: Promise<Query>}) {
+  const user = await requireUser(), q = await searchParams, isStaff = user.role === 'staff';
+  const {range, from, to} = rangeFrom(q);
+  const search = (q.search || '').trim(), product = (q.product || '').trim(), shop = idParam(q.shop);
+  const staff = isStaff ? '' : q.staff === 'none' ? 'none' : idParam(q.staff);
+  const status = isOrderStatus(q.status) ? q.status : '';
+  const orderNo = digits(q.order || '').replace(/\D/g, '').slice(0, 12);
+  const rows = await listOrders({from, to, search, product, shop, staff, status, orderNo: Number(orderNo) || undefined, mine: isStaff ? user.id : undefined});
+  const shops = await allShops();
+  const people = isStaff ? [] : await activeStaff();
+  const rates = await sql`SELECT id, name, role, job_title, commission_type, commission_rate FROM users WHERE active = true ${isStaff ? sql`AND id = ${user.id}` : sql`AND role IN ('admin', 'staff')`} ORDER BY name`;
+  const fields = await fieldsFor(user), options = await orderFormOptions(user);
+
+  const of = (...s: string[]) => rows.filter(o => s.includes(o.status));
+  const delivered = of('delivered'), counted = rows.filter(o => o.counted);
+  const counters = rates.map((s: any) => {
+    const mine = rows.filter(o => o.staff_id === s.id);
+    return {...s, confirmed: mine.filter(o => o.status !== 'pending').length, delivered: mine.filter(o => o.status === 'delivered').length};
+  });
+  const most = Math.max(1, ...counters.map((c: any) => c.confirmed));
+  const canEdit = can(user, 'edit_transactions'), canDelete = can(user, 'delete_transactions');
+  const shown = rows.slice(0, LIMIT);
+
+  async function add(fd: FormData) {
     'use server';
-    const actor = await requireUser();
-    await setOrderStatus(actor, String(formData.get('id') ?? ''), formData.get('status'));
+    const u = await requireUser();
+    await finish('/transactions', async () => `অর্ডার #${(await createTransaction(fd, u)).order_no} খাতায় যুক্ত হয়েছে`);
+  }
+  async function remove(fd: FormData) {
+    'use server';
+    const u = await requireUser();
+    await finish('/transactions', async () => {
+      if (!can(u, 'delete_transactions')) throw Error('অনুমতি নেই');
+      const id = idParam(String(fd.get('id')));
+      const old = id && (await sql`SELECT * FROM transactions WHERE id = ${id} AND deleted_at IS NULL`)[0];
+      if (!old) throw Error('অর্ডার পাওয়া যায়নি');
+      await sql`UPDATE transactions SET deleted_at = now(), updated_by = ${u.id}, updated_at = now() WHERE id = ${id}`;
+      await audit(u.id, 'delete', 'transaction', id, old, undefined);
+      return `অর্ডার #${old.order_no} মুছে ফেলা হয়েছে`;
+    });
+  }
+  async function changeStatus(fd: FormData) {
+    'use server';
+    await setOrderStatus(await requireUser(), String(fd.get('id') ?? ''), fd.get('status'));
     revalidatePath('/transactions');
   }
-  return <AppShell user={user}><div className="section-title"><h1>Order List</h1><Link className="btn" href="/transactions/new">+ নতুন এন্ট্রি</Link></div>
-    <form className="filters">
-      <input name="order" defaultValue={orderNo} placeholder="Order ID" list="order-ids" inputMode="numeric"/>
-      <datalist id="order-ids">{orderIds.map((o:any)=><option key={o.order_no} value={o.order_no}/>)}</datalist>
-      <select name="range" defaultValue={range}><option value="">সব তারিখ / কাস্টম</option>{DATE_PRESETS.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
-      <input name="from" defaultValue={preset?'':from} type="date" title="শুরুর তারিখ"/>
-      <input name="to" defaultValue={preset?'':to} type="date" title="শেষ তারিখ"/>
-      <select name="shop" defaultValue={shop}><option value="">সব দোকান</option>{shops.map((s:any)=><option value={s.id} key={s.id}>{s.name}</option>)}</select>
-      <select name="status" defaultValue={status}><option value="">সব স্ট্যাটাস</option>{ORDER_STATUSES.map(s=><option key={s} value={s}>{STATUS_LABEL[s]}</option>)}</select>
-      {user.role!=='staff'&&<select name="staff" defaultValue={staff}><option value="">সব স্টাফ</option>{staffRows.map((s:any)=><option value={s.id} key={s.id}>{s.name}</option>)}<option value="none">স্টাফ নির্ধারিত নয়</option></select>}
-      <input name="search" defaultValue={search} placeholder="নাম / মোবাইল"/>
-      <input name="product" defaultValue={product} placeholder="পণ্য"/>
-      <div className="actions"><button className="btn secondary">ফিল্টার</button><Link className="btn secondary" href="/transactions">রিসেট</Link></div>
-    </form>
-    <p className="muted">মোট {numberBn(rows.length)}টি অর্ডার{preset?` · ${from} থেকে ${to}`:''}</p>
-    <div className="table-wrap"><table className="sheet"><thead><tr><th>Order ID</th><th>Date</th><th>Shop</th><th>Customer Name</th><th>Mobile</th><th>Product Details</th><th>Purchase</th><th>Extra Expenses</th><th>Selling Price</th><th>Staff Commission</th><th>Net Profit</th><th>Selling Staff</th><th>Order Status</th><th>অ্যাকশন</th></tr></thead>
-    <tbody>{rows.map((r:any)=>{const st=effectiveStatus(r.order_status);return <tr key={r.id}><td>#{r.order_no}</td><td>{shortDate(r.date)}</td><td>{r.shop}</td><td>{r.customer}</td><td>{r.phone}</td><td>{r.product}</td><td>{taka(r.purchase)}</td><td>{taka(r.extra)}</td><td>{taka(r.sale)}</td><td>{taka(r.staff_commission)}</td><td>{taka(Number(r.profit)-Number(r.staff_commission))}</td><td>{r.seller||<span className="muted">নির্ধারিত নয়</span>}</td>
-      <td>{canStatus?<StatusSelect id={r.id} value={st} action={changeStatus}/>:<span className={`pill status ${st}`}>{STATUS_LABEL[st]}</span>}</td>
-      <td><div className="actions">{(user.role==='owner'||(user.role==='admin'&&can(user,'edit_transactions')))&&<Link className="btn secondary" href={`/transactions/${r.id}/edit`}>Edit</Link>}{(user.role==='owner'||(user.role==='admin'&&can(user,'delete_transactions')))&&<form action={remove}><input type="hidden" name="id" value={r.id}/><button className="btn danger">Delete</button></form>}</div></td></tr>})}
-    {!rows.length&&<tr><td colSpan={14}>কোনো রেকর্ড পাওয়া যায়নি।</td></tr>}</tbody>
-    {rows.length>0&&<tfoot><tr><td colSpan={6}>মোট</td><td>{taka(sum.purchase)}</td><td>{taka(sum.extra)}</td><td>{taka(sum.sale)}</td><td>{taka(sum.commission)}</td><td>{taka(sum.net)}</td><td colSpan={3}></td></tr></tfoot>}
-    </table></div></AppShell>;
+
+  return <AppShell user={user}><div className="space-y-5">
+    <PageHeader title="অর্ডার খাতা" subtitle="সব অর্ডারের লিস্ট ও এন্ট্রি। স্ট্যাটাস বদলালেই বিক্রয়, লাভ ও কমিশনের হিসাব নিজে থেকে বদলায়।" badge={`মোট ${num(rows.length)} অর্ডার`} action={isStaff ? undefined : <><ExcelLinks query="scope=all"/><a className="btn secondary" download href={`/api/export?${new URLSearchParams({order: orderNo, from, to, search, product, shop, staff, status})}`}>⬇️ এই লিস্ট (এক্সেল)</a></>}/>
+    <Notice ok={q.ok} error={q.error}/>
+    <a href="#list" className="btn secondary w-full xl:!hidden">⬇️ অর্ডার লিস্টে যান</a>
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <Stat label="মোট অর্ডার ভ্যালু" value={taka(sum(rows, o => o.sale))} tone="blue" icon="🧾"/>
+      <Stat label="ডেলিভার্ড ভ্যালু" value={taka(sum(delivered, o => o.sale))} sub={`${num(delivered.length)}টি ডেলিভারি`} tone="green" icon="🚚"/>
+      <Stat label="কনফার্ম / শিপড" value={num(of('confirmed', 'shipped').length)} tone="indigo" icon="✅"/>
+      <Stat label="পেন্ডিং" value={num(of('pending').length)} icon="⏳"/>
+      <Stat label="বাতিল / রিটার্ন" value={num(of('cancelled', 'returned').length)} tone="red" icon="↩️"/>
+    </div>
+
+    <div className="grid items-start gap-4 xl:grid-cols-[400px_minmax(0,1fr)]">
+      <Panel title="🆕 নতুন অর্ডার এন্ট্রি" subtitle="খাতা থেকে অর্ডার তুলুন">
+        <form action={add} key={q.ok}><TransactionForm narrow fields={fields} {...options} staffRequired canSetStatus={canEdit} defaults={{date: today(), extra: '0', staff_id: user.role === 'owner' ? '' : user.id}}/>
+          <button className={`${btnPrimary} mt-3 w-full`}>💾 অর্ডার সেভ করুন</button></form>
+      </Panel>
+      <div className="space-y-4">
+        <Card className="p-4"><FilterForm key={JSON.stringify({...q, ok: 0, error: 0})} className="grid grid-cols-2 items-end gap-3 lg:grid-cols-4">
+          <Field label="Order ID"><input name="order" defaultValue={orderNo} inputMode="numeric" list="order-ids" className={inputCls}/></Field>
+          <datalist id="order-ids">{rows.slice(0, 300).map(o => <option key={o.id} value={o.order_no}/>)}</datalist>
+          <Field label="সময়"><select name="range" defaultValue={range} className={inputCls}><option value="">সব / নির্দিষ্ট তারিখ</option>{DATE_PRESETS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+          <Field label="থেকে"><input name="from" type="date" defaultValue={range ? '' : from} className={inputCls}/></Field>
+          <Field label="পর্যন্ত"><input name="to" type="date" defaultValue={range ? '' : to} className={inputCls}/></Field>
+          <Field label="দোকান"><select name="shop" defaultValue={shop} className={inputCls}><option value="">সব দোকান</option>{shops.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+          <Field label="স্ট্যাটাস"><select name="status" defaultValue={status} className={inputCls}><option value="">সব স্ট্যাটাস</option>{ORDER_STATUSES.map(s => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}</select></Field>
+          {!isStaff && <Field label="স্টাফ"><select name="staff" defaultValue={staff} className={inputCls}><option value="">সব স্টাফ</option>{people.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}<option value="none">নির্ধারিত নয়</option></select></Field>}
+          <Field label="নাম / মোবাইল"><input name="search" defaultValue={search} className={inputCls}/></Field>
+          <Field label="পণ্য"><input name="product" defaultValue={product} className={inputCls}/></Field>
+          <div className="flex gap-2"><button className={btnPrimary}>দেখুন</button><Link href="/transactions" className="btn secondary">রিসেট</Link></div>
+        </FilterForm></Card>
+        <Panel title="স্টাফভিত্তিক কনফার্ম ও ডেলিভারি কাউন্টার" subtitle="উপরের ফিল্টার অনুযায়ী, নিজে থেকে হিসাব হয়">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{counters.map((s: any) => <div key={s.id} className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+            <p className="text-sm font-bold text-slate-800">{s.name}</p><p className="text-[11px] text-slate-500">{s.job_title || s.role} • {rateText(s.commission_type, s.commission_rate)}</p>
+            <div className="my-2 flex gap-2"><Chip className={STATUS_META.confirmed.chip}>কনফার্ম {num(s.confirmed)}</Chip><Chip className={STATUS_META.delivered.chip}>ডেলিভার্ড {num(s.delivered)}</Chip></div>
+            <MiniBar value={s.confirmed} max={most} tone="bg-indigo-500"/></div>)}</div>
+        </Panel>
+      </div>
+    </div>
+
+    <div id="list" className="scroll-mt-16"><Panel title="Order List" subtitle={rows.length > LIMIT ? `সর্বশেষ ${num(LIMIT)}টি দেখাচ্ছে, বাকিগুলো দেখতে ফিল্টার দিন` : 'স্ট্যাটাস পরিবর্তন করলেই সাথে সাথে সেভ হয়'} bodyClass="!px-0 !py-0">
+      {!rows.length ? <Empty text="এই ফিল্টারে কোনো অর্ডার নেই"/> : <div className="table-wrap scroll-hint max-h-[760px] !rounded-t-none !border-0"><table className="sheet">
+        <thead className="sticky top-0 z-10"><tr><th>Order ID</th><th>Date</th><th>Shop</th><th>Customer Name</th><th>Mobile</th><th>Product Details</th><th>Purchase</th><th>Extra Expenses</th><th>Selling Price</th><th>Staff Commission</th><th>Net Profit</th><th>Selling Staff</th><th>Order Status</th><th>অ্যাকশন</th></tr></thead>
+        <tbody>{shown.map(o => <Row key={o.id} o={o}/>)}</tbody>
+        <tfoot><tr><td colSpan={6}>মোট (পেন্ডিং, বাতিল ও রিটার্ন বাদে {num(counted.length)}টি)</td><td>{taka(sum(counted, o => o.purchase))}</td><td>{taka(sum(counted, o => o.extra))}</td><td>{taka(sum(counted, o => o.sale))}</td><td>{taka(sum(counted, o => o.commission))}</td><td>{taka(sum(counted, o => o.net))}</td><td colSpan={3}/></tr></tfoot>
+      </table></div>}
+    </Panel></div>
+  </div></AppShell>;
+
+  function Row({o}: {o: Order}) {
+    const small = 'block text-[11px] text-slate-500';
+    return <tr className={o.counted ? 'hover:bg-emerald-50/40' : 'opacity-70'}>
+      <td className="font-mono font-bold">#{o.order_no}</td><td>{shortDate(o.date)}</td><td>{o.shop}</td>
+      <td className="font-semibold">{o.customer}{o.address && <span className={`${small} max-w-[200px] truncate font-normal`}>{o.address}</span>}</td><td>{o.phone}</td>
+      <td>{o.product}{(o.quantity ?? 1) > 1 && <span className={small}>{num(o.quantity)} × {taka(o.unit_price)}</span>}{(o.courier || o.advance > 0) && <span className={small}>{[o.courier, o.advance > 0 && `অগ্রিম ${taka(o.advance)}`].filter(Boolean).join(' • ')}</span>}{o.notes && <span className="block max-w-[220px] truncate text-[11px] italic text-amber-600">📝 {o.notes}</span>}</td>
+      <td>{taka(o.purchase)}</td><td>{taka(o.extra)}{o.courier_fee > 0 && <span className={small}>কুরিয়ার {taka(o.courier_fee)}</span>}</td>
+      <td className="font-bold">{taka(o.sale)}{o.delivery_charge > 0 && <span className={`${small} font-normal`}>ডেলিভারি {taka(o.delivery_charge)}</span>}</td>
+      <td className="text-rose-600">{taka(o.commission)}</td><td className={`font-bold ${o.net < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>{taka(o.net)}</td>
+      <td>{o.seller || <span className="text-slate-400">নির্ধারিত নয়</span>}</td>
+      <td>{canEdit ? <StatusSelect id={o.id} value={o.status} action={changeStatus}/> : <Chip className={STATUS_META[o.status].chip}>{STATUS_LABEL[o.status]}</Chip>}{o.delivered_on && <span className={small}>{shortDate(o.delivered_on)}</span>}</td>
+      <td><div className="actions">{canEdit && <Link className="btn secondary" href={`/transactions/${o.id}/edit`}>Edit</Link>}{canDelete && <form action={remove}><input type="hidden" name="id" value={o.id}/><ConfirmButton message={`অর্ডার #${o.order_no} মুছবেন?`} className="btn danger">Delete</ConfirmButton></form>}</div></td>
+    </tr>;
+  }
 }

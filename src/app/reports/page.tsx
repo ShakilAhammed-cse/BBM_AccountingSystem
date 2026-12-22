@@ -1,32 +1,77 @@
 import AppShell from '@/components/AppShell';
+import {DonutChart, GroupedBarChart, HBarChart, TrendLineChart} from '@/components/charts';
+import {CsvButton} from '@/components/controls';
+import {RangeFilter} from '@/components/ledger-ui';
+import {Empty, ExcelLinks, PageHeader, Panel, Stat, Td, Th} from '@/components/ui';
+import {buildSeries, computeTotals, groupSum, listPeriods, previousRange, sum} from '@/lib/agg';
 import {requireUser} from '@/lib/auth';
-import {sql} from '@/lib/db';
-import {taka} from '@/lib/domain';
-import {commissionTotal} from '@/lib/performance';
-import {commissionSql} from '@/lib/order-status';
+import {monthBounds, num, taka, today} from '@/lib/domain';
+import {PALETTE, TXN_TYPES, TYPE_META, bnDate, pct} from '@/lib/format';
+import {listOrders, listTxns, type Order} from '@/lib/ledger';
+import {activeStaff, allShops, idParam, rangeFrom, type Query} from '@/lib/pages';
 
-const currentMonth=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Dhaka'}).format(new Date()).slice(0,7);
-function nextMonth(month:string){const d=new Date(`${month}-01T00:00:00Z`);d.setUTCMonth(d.getUTCMonth()+1);return d.toISOString().slice(0,10)}
-
-export default async function Reports({searchParams}:{searchParams:Promise<Record<string,string|undefined>>}){
-  const user=await requireUser(['owner','admin']);const q=await searchParams;const month=/^\d{4}-\d{2}$/.test(q.month||'')?q.month!:currentMonth();const start=`${month}-01`,end=nextMonth(month),shopId=q.shop||'';
-  const shops=await sql`SELECT id,name FROM shops WHERE active=true OR id=${shopId||null} ORDER BY name`;
-  const filter=shopId?sql`AND t.shop_id=${shopId}`:sql``;
-  const totals=(await sql`SELECT count(*)::int orders,COALESCE(sum(sale),0)::bigint sales,COALESCE(sum(purchase+extra),0)::bigint direct_cost,COALESCE(sum(profit),0)::bigint gross_profit FROM transactions t WHERE t.deleted_at IS NULL AND t.date>=${start} AND t.date<${end} ${filter}`)[0];
-  const expense=(await sql`SELECT COALESCE(sum(amount),0)::bigint expenses FROM expenses e WHERE e.date>=${start} AND e.date<${end} ${shopId?sql`AND e.shop_id=${shopId}`:sql``}`)[0];
-  const salary=(await sql`SELECT COALESCE(sum(s.amount),0)::bigint salaries FROM salaries s WHERE s.month=${start} ${shopId?sql`AND s.user_id IN (SELECT user_id FROM shop_staff WHERE shop_id=${shopId})`:sql``}`)[0];
-  const commission=await commissionTotal(start,end,shopId||undefined);
-  const net=Number(totals.gross_profit)-Number(expense.expenses)-Number(salary.salaries)-commission;
-  const byShop=await sql`SELECT s.id,s.name,COUNT(t.id)::int orders,COALESCE(SUM(t.sale),0)::bigint sales,COALESCE(SUM(t.profit),0)::bigint profit FROM shops s LEFT JOIN transactions t ON t.shop_id=s.id AND t.deleted_at IS NULL AND t.date>=${start} AND t.date<${end} WHERE s.active=true GROUP BY s.id,s.name ORDER BY sales DESC`;
-  return <AppShell user={user}><div className="section-title"><h1>রিপোর্ট</h1></div>
-    <form className="filters"><input name="month" type="month" defaultValue={month}/><select name="shop" defaultValue={shopId}><option value="">সব দোকান</option>{shops.map((s:any)=><option value={s.id} key={s.id}>{s.name}</option>)}</select><button className="btn">দেখুন</button></form>
-    <div className="grid cards"><div className="card"><h3>মোট অর্ডার</h3><div className="metric">{totals.orders}</div></div><div className="card"><h3>মোট বিক্রয়</h3><div className="metric">{taka(totals.sales)}</div></div><div className="card"><h3>মোট খরচ</h3><div className="metric">{taka(Number(totals.direct_cost)+Number(expense.expenses)+commission)}</div></div><div className="card"><h3>নেট লাভ</h3><div className="metric">{taka(net)}</div></div></div>
-    <div className="spacer"/><p className="muted">নির্বাচিত মাস: {month} · বেতন: {taka(salary.salaries)} · স্টাফ কমিশন: {taka(commission)}</p><h2>দোকানভিত্তিক রিপোর্ট</h2><div className="table-wrap"><table><thead><tr><th>দোকান</th><th>অর্ডার</th><th>বিক্রয়</th><th>লেনদেনের লাভ</th></tr></thead><tbody>{byShop.map((r:any)=><tr key={r.id}><td>{r.name}</td><td>{r.orders}</td><td>{taka(r.sales)}</td><td>{taka(r.profit)}</td></tr>)}</tbody></table></div>
-    <div className="spacer"/><h2>স্টাফভিত্তিক রিপোর্ট</h2><StaffReport start={start} end={end}/>
-  </AppShell>;
+/** "+12.5%" against the previous period, or a dash when there was nothing then. */
+function change(now: number, before: number) {
+  if (!before) return 'আগের সময়ে ছিল না';
+  const p = ((now - before) / Math.abs(before)) * 100;
+  return `আগের তুলনায় ${p >= 0 ? '▲' : '▼'} ${pct(Math.abs(p))}`;
 }
 
-async function StaffReport({start,end}:{start:string;end:string}){
-  const rows=await sql`SELECT COALESCE(su.name,'স্টাফ নির্ধারিত নয়') name,count(*)::int orders,count(*) FILTER (WHERE t.order_status='delivered')::int delivered,COALESCE(sum(t.sale),0)::bigint sales,COALESCE(sum(t.profit),0)::bigint profit,COALESCE(sum(${commissionSql()}),0)::bigint commission FROM transactions t LEFT JOIN users su ON su.id=t.staff_id WHERE t.deleted_at IS NULL AND t.date>=${start} AND t.date<${end} GROUP BY su.name ORDER BY sales DESC`;
-  return <div className="table-wrap"><table><thead><tr><th>বিক্রয়কারী স্টাফ</th><th>অর্ডার</th><th>ডেলিভারড</th><th>বিক্রয়</th><th>লাভ</th><th>কমিশন</th></tr></thead><tbody>{rows.map((r:any)=><tr key={r.name}><td>{r.name}</td><td>{r.orders}</td><td>{r.delivered}</td><td>{taka(r.sales)}</td><td>{taka(r.profit)}</td><td>{taka(r.commission)}</td></tr>)}</tbody></table></div>;
+export default async function Reports({searchParams}: {searchParams: Promise<Query>}) {
+  const user = await requireUser(['owner', 'admin']), raw = await searchParams;
+  // Links saved from the old report page use ?month=.
+  const old = /^\d{4}-(0[1-9]|1[0-2])$/.test(raw.month || '') ? monthBounds(raw.month!) : null;
+  const q: Query = old ? {...raw, from: old.start, to: listPeriods(old.start, old.end, 'day').at(-2)} : raw;
+  const {range, from, to} = rangeFrom(q, 'this_month'), shop = idParam(q.shop), staff = idParam(q.staff);
+  const orders = await listOrders({from, to, shop, staff}), txns = await listTxns(user, {from, to, shop, staff}, orders);
+  const t = computeTotals(txns), counted = orders.filter(o => o.counted);
+  const first = from || txns.at(-1)?.date || today(), last = to || (txns[0]?.date > today() ? txns[0].date : today());
+
+  const prevRange = from && to ? previousRange(from, to) : null;
+  const prev = prevRange ? computeTotals(await listTxns(user, {from: prevRange.from, to: prevRange.to, shop, staff})) : null;
+  const versus = (k: 'sale' | 'cost' | 'profit' | 'purchase') => (prev ? change(t[k], prev[k]) : undefined);
+
+  const group = listPeriods(first, last, 'day').length > 62 ? 'month' : 'day';
+  const series = buildSeries(txns, first, last, group), filled = series.filter(p => p.revenue || p.cost);
+  const costs = groupSum(txns.filter(x => x.type !== 'sale' && x.type !== 'income'), x => x.category, x => x.amount);
+  const by = (key: (o: Order) => string) => groupSum(orders, key, () => 1).map(g => {
+    const all = orders.filter(o => key(o) === g.name), ok = all.filter(o => o.counted);
+    return {name: g.name, orders: all.length, delivered: all.filter(o => o.status === 'delivered').length, sale: sum(ok, o => o.sale), commission: sum(ok, o => o.commission), net: sum(ok, o => o.net)};
+  }).sort((a, b) => b.sale - a.sale);
+  const shops = by(o => o.shop), sellers = by(o => o.seller ?? 'নির্ধারিত নয়');
+  const csv = [['সময়', 'বিক্রয়', 'অন্য আয়', 'ক্রয়', 'খরচ', 'কমিশন', 'বেতন', 'মোট ব্যয়', 'লাভ'], ...series.map(p => [p.period, ...[p.sale, p.income, p.purchase, p.expense, p.commission, p.salary, p.cost, p.profit].map(v => v / 100)])];
+
+  const breakdown = (title: string, rows: ReturnType<typeof by>) => <Panel title={title} subtitle="বিক্রয় ও লাভে পেন্ডিং, রিটার্ন, বাতিল বাদ" bodyClass="!px-0">{!rows.length ? <Empty text="এই সময়ে কোনো অর্ডার নেই"/> : <div className="overflow-x-auto"><table className="min-w-full">
+    <thead className="bg-slate-50"><tr><Th>নাম</Th><Th>অর্ডার</Th><Th>ডেলিভার্ড</Th><Th>বিক্রয়</Th><Th>কমিশন</Th><Th>অর্ডারের নেট লাভ</Th></tr></thead>
+    <tbody className="divide-y divide-slate-100">{rows.map(r => <tr key={r.name}><Td className="font-semibold">{r.name}</Td><Td>{num(r.orders)}</Td><Td>{num(r.delivered)}</Td><Td className="font-bold text-emerald-700">{taka(r.sale)}</Td><Td>{taka(r.commission)}</Td><Td className="font-bold">{taka(r.net)}</Td></tr>)}</tbody></table></div>}</Panel>;
+
+  return <AppShell user={user}><div className="space-y-5">
+    <PageHeader title="রিপোর্ট" subtitle={`${bnDate(first)} থেকে ${bnDate(last)}${prevRange ? ` • তুলনা: ${bnDate(prevRange.from)} – ${bnDate(prevRange.to)}` : ''}`} badge={`${num(orders.length)} অর্ডার`}
+      action={<><ExcelLinks query={`from=${from}&to=${to}${from || to ? '' : '&scope=all'}`} template/><CsvButton rows={csv} name={`report-${first}-${last}.csv`} className="btn secondary"/></>}/>
+    <RangeFilter path="/reports" {...{range, from, to, shop, staff}} shops={await allShops()} people={await activeStaff()}/>
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <Stat label="মোট বিক্রয়" value={taka(t.sale)} sub={versus('sale')} tone="green" icon="📈"/>
+      <Stat label="মোট ক্রয়" value={taka(t.purchase)} sub={versus('purchase')} tone="amber" icon="📦"/>
+      <Stat label="মোট ব্যয়" value={taka(t.cost)} sub={versus('cost')} tone="red" icon="💳"/>
+      <Stat label="নেট লাভ" value={taka(t.profit)} sub={versus('profit')} tone={t.profit >= 0 ? 'green' : 'red'} icon="🏆"/>
+      <Stat label="অতিরিক্ত খরচ" value={taka(t.expense)} tone="red" icon="🧾"/>
+      <Stat label="বেতন + কমিশন" value={taka(t.salary + t.commission)} sub={`বেতন ${taka(t.salary)} • কমিশন ${taka(t.commission)}`} tone="red" icon="💰"/>
+      <Stat label="লাভের মার্জিন" value={pct(t.margin)} tone="blue" icon="📐"/>
+      <Stat label="হিসাবে ধরা অর্ডার" value={num(counted.length)} sub={`মোট ${num(orders.length)}টির মধ্যে`} tone="indigo" icon="✅"/>
+    </div>
+    <div className="grid gap-4 xl:grid-cols-2">
+      <Panel title="আয় বনাম ব্যয়" subtitle={group === 'day' ? 'দিন অনুযায়ী' : 'মাস অনুযায়ী'}><GroupedBarChart height={240} data={series.map(p => ({label: p.label, revenue: p.revenue, cost: p.cost}))} series={[{key: 'revenue', label: 'আয়', color: '#10b981'}, {key: 'cost', label: 'ব্যয়', color: '#ef4444'}]}/></Panel>
+      <Panel title="লাভের প্রবণতা" subtitle={group === 'day' ? 'দিন অনুযায়ী' : 'মাস অনুযায়ী'}><TrendLineChart height={240} data={series.map(p => ({label: p.label, profit: p.profit}))} series={[{key: 'profit', label: 'লাভ', color: '#0ea5e9'}]}/></Panel>
+    </div>
+    <div className="grid gap-4 xl:grid-cols-3">
+      <Panel title="ব্যয়ের খাত"><DonutChart size={190} centerLabel="মোট ব্যয়" centerValue={taka(t.cost)} data={costs.slice(0, 8).map((c, i) => ({name: c.name, value: c.amount, color: PALETTE[(i + 3) % PALETTE.length]}))}/></Panel>
+      <Panel title="স্টাফ অনুযায়ী বিক্রয়"><HBarChart data={sellers.map(s => ({name: s.name, value: s.sale}))}/></Panel>
+      <Panel title="টপ প্রোডাক্ট"><HBarChart color="#6366f1" data={groupSum(counted, o => o.product, o => o.sale).slice(0, 8).map(p => ({name: p.name, value: p.amount}))}/></Panel>
+    </div>
+    <div className="grid gap-4 xl:grid-cols-2">{breakdown('দোকানভিত্তিক রিপোর্ট', shops)}{breakdown('স্টাফভিত্তিক রিপোর্ট', sellers)}</div>
+    <Panel title={group === 'day' ? 'দৈনিক হিসাব' : 'মাসিক হিসাব'} subtitle="যে দিন বা মাসে লেনদেন আছে" bodyClass="!px-0">{!filled.length ? <Empty text="এই সময়ে কোনো হিসাব নেই"/> : <div className="scroll-hint max-h-[600px] overflow-auto"><table className="min-w-full">
+      <thead className="sticky top-0 z-10 bg-slate-50"><tr><Th>সময়</Th>{TXN_TYPES.map(k => <Th key={k}>{TYPE_META[k].label}</Th>)}<Th>মোট ব্যয়</Th><Th>লাভ</Th></tr></thead>
+      <tbody className="divide-y divide-slate-100">{[...filled].reverse().map(p => <tr key={p.period}><Td className="font-semibold">{p.label}</Td>{TXN_TYPES.map(k => <Td key={k}>{p[k] ? taka(p[k]) : '—'}</Td>)}<Td className="text-rose-600">{taka(p.cost)}</Td><Td className={`font-bold ${p.profit < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>{taka(p.profit)}</Td></tr>)}</tbody>
+      <tfoot className="bg-slate-50 font-extrabold"><tr><Td>মোট</Td>{TXN_TYPES.map(k => <Td key={k}>{taka(t[k])}</Td>)}<Td>{taka(t.cost)}</Td><Td>{taka(t.profit)}</Td></tr></tfoot></table></div>}</Panel>
+  </div></AppShell>;
 }

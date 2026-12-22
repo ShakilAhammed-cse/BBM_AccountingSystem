@@ -8,6 +8,6 @@ import {commissionFor,conversion,effectiveStatus} from '../src/lib/order-meta';
 test('date presets',()=>{assert.deepEqual(presetRange('last_month','2026-03-15'),{from:'2026-02-01',to:'2026-02-28'});assert.deepEqual(presetRange('7d','2026-03-03'),{from:'2026-02-25',to:'2026-03-03'});assert.equal(presetRange('',),null);assert.equal(addDays('2026-12-31',1),'2027-01-01');assert.deepEqual(monthBounds('2026-12'),{start:'2026-12-01',end:'2027-01-01'})});
 test('commission: fixed per delivery and percent of sale',()=>{assert.equal(commissionFor('fixed',5000,123400),5000);assert.equal(commissionFor('percent',250,100000),2500);assert.equal(commissionFor(null,null,100),0)});
 test('old orders without status count as confirmed',()=>{assert.equal(effectiveStatus(null),'confirmed');assert.equal(effectiveStatus('returned'),'returned');assert.equal(effectiveStatus('bogus'),'confirmed')});
-test('conversion rate',()=>{assert.equal(conversion(45,120),'৩৭.৫%');assert.equal(conversion(3,0),'—')});
+test('conversion rate',()=>{assert.equal(conversion(45,120),'37.5%');assert.equal(conversion(3,0),'—')});
 import {monthLabel,monthDays} from '../src/lib/domain';
 test('paper-style month label and month days',()=>{assert.equal(monthLabel('2026-12'),'Dec/26');assert.equal(monthDays('2026-02').length,28);assert.equal(monthDays('2026-12').length,31);assert.equal(monthDays('2026-12')[30],'2026-12-31')});

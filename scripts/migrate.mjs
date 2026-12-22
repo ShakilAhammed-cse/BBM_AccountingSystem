@@ -11,6 +11,7 @@ try {
     }
     await tx.unsafe(await readFile(new URL('../db/order-status.sql', import.meta.url), 'utf8'));
     await tx.unsafe(await readFile(new URL('../db/staff-commission.sql', import.meta.url), 'utf8'));
+    await tx.unsafe(await readFile(new URL('../db/dashboard-v2.sql', import.meta.url), 'utf8'));
   });
   console.log('Schema migration complete.');
 } finally {

@@ -1,26 +1,30 @@
 import {sql} from './db';
 import {money, type User} from './domain';
 import {audit} from './audit';
-import {commissionSql} from './order-status';
+import {commissionSql, countedSql} from './order-status';
+
+const CONFIRMED = () => sql`count(*) FILTER (WHERE COALESCE(t.order_status, 'confirmed') <> 'pending')::int`;
 
 /**
- * "Confirmed orders" = every order the staff took in the period (any status),
- * so Confirmed = Delivered + Returned/Cancelled + still pending.
+ * "Confirmed orders" = every order the staff took in the period except those still
+ * Pending, so Confirmed = Delivered + Returned/Cancelled + on the way.
  * Orders are counted on their order date.
  */
 export type StaffPerformance = {
   id: string; name: string; role: string; active: boolean;
   commission_type: string; commission_rate: number;
-  calls: number; confirmed: number; delivered: number; pending: number; returned: number; commission: number;
+  job_title: string; phone: string;
+  calls: number; confirmed: number; delivered: number; pending: number; returned: number; commission: number; revenue: number;
 };
 
 export async function staffPerformance(start: string, endExclusive: string, onlyUserId?: string): Promise<StaffPerformance[]> {
   const rows = await sql`
     WITH o AS (
       SELECT t.staff_id,
-        count(*)::int confirmed,
+        ${CONFIRMED()} confirmed,
         count(*) FILTER (WHERE t.order_status = 'delivered')::int delivered,
-        count(*) FILTER (WHERE COALESCE(t.order_status, 'confirmed') = 'confirmed')::int pending,
+        count(*) FILTER (WHERE t.order_status = 'pending')::int pending,
+        COALESCE(sum(t.sale) FILTER (WHERE ${countedSql()}), 0)::bigint revenue,
         count(*) FILTER (WHERE t.order_status IN ('returned', 'cancelled'))::int returned,
         COALESCE(sum(${commissionSql()}), 0)::bigint commission
       FROM transactions t LEFT JOIN users su ON su.id = t.staff_id
@@ -30,9 +34,9 @@ export async function staffPerformance(start: string, endExclusive: string, only
       SELECT user_id, sum(calls)::int calls FROM call_logs
       WHERE date >= ${start} AND date < ${endExclusive} GROUP BY user_id
     )
-    SELECT u.id, u.name, u.role, u.active, u.commission_type, u.commission_rate,
+    SELECT u.id, u.name, u.role, u.active, u.commission_type, u.commission_rate, u.job_title, u.phone,
       COALESCE(c.calls, 0) calls, COALESCE(o.confirmed, 0) confirmed, COALESCE(o.delivered, 0) delivered,
-      COALESCE(o.pending, 0) pending, COALESCE(o.returned, 0) returned, COALESCE(o.commission, 0)::bigint commission
+      COALESCE(o.pending, 0) pending, COALESCE(o.returned, 0) returned, COALESCE(o.commission, 0)::bigint commission, COALESCE(o.revenue, 0)::bigint revenue
     FROM users u LEFT JOIN o ON o.staff_id = u.id LEFT JOIN c ON c.user_id = u.id
     WHERE ((u.active AND u.role IN ('admin', 'staff')) OR o.staff_id IS NOT NULL OR c.user_id IS NOT NULL)
       ${onlyUserId ? sql`AND u.id = ${onlyUserId}` : sql``}
@@ -46,7 +50,7 @@ export type DailyPerformance = {date: string; calls: number | null; confirmed: n
 export async function dailyPerformance(userId: string, start: string, endExclusive: string): Promise<DailyPerformance[]> {
   const rows = await sql`
     WITH o AS (
-      SELECT t.date, count(*)::int confirmed,
+      SELECT t.date, ${CONFIRMED()} confirmed,
         count(*) FILTER (WHERE t.order_status = 'delivered')::int delivered,
         count(*) FILTER (WHERE t.order_status IN ('returned', 'cancelled'))::int returned,
         COALESCE(sum(${commissionSql()}), 0)::bigint commission
@@ -64,14 +68,30 @@ export async function dailyPerformance(userId: string, start: string, endExclusi
   return rows as unknown as DailyPerformance[];
 }
 
-/** Total delivery commission per staff for the period, used by salary and reports. */
-export async function commissionTotal(start: string, endExclusive: string, shopId?: string) {
-  const [row] = await sql`
-    SELECT COALESCE(sum(${commissionSql()}), 0)::bigint commission
-    FROM transactions t LEFT JOIN users su ON su.id = t.staff_id
-    WHERE t.deleted_at IS NULL AND t.date >= ${start} AND t.date < ${endExclusive}
-      ${shopId ? sql`AND t.shop_id = ${shopId}` : sql``}`;
-  return Number(row.commission);
+export type StaffDay = {date: string; user_id: string; name: string; calls: number; confirmed: number; delivered: number; commission: number; revenue: number};
+
+/** Every staff member's activity per day, newest day first. */
+export async function staffDays(start: string, endExclusive: string, onlyUserId?: string): Promise<StaffDay[]> {
+  const rows = await sql`
+    WITH o AS (
+      SELECT t.date, t.staff_id user_id, ${CONFIRMED()} confirmed,
+        count(*) FILTER (WHERE t.order_status = 'delivered')::int delivered,
+        COALESCE(sum(${commissionSql()}), 0)::bigint commission,
+        COALESCE(sum(t.sale) FILTER (WHERE ${countedSql()}), 0)::bigint revenue
+      FROM transactions t LEFT JOIN users su ON su.id = t.staff_id
+      WHERE t.deleted_at IS NULL AND t.staff_id IS NOT NULL AND t.date >= ${start} AND t.date < ${endExclusive}
+      GROUP BY t.date, t.staff_id
+    ), c AS (
+      SELECT date, user_id, calls FROM call_logs WHERE date >= ${start} AND date < ${endExclusive}
+    )
+    SELECT COALESCE(o.date, c.date)::text date, u.id user_id, u.name, COALESCE(c.calls, 0) calls,
+      COALESCE(o.confirmed, 0) confirmed, COALESCE(o.delivered, 0) delivered,
+      COALESCE(o.commission, 0)::bigint commission, COALESCE(o.revenue, 0)::bigint revenue
+    FROM o FULL OUTER JOIN c ON c.date = o.date AND c.user_id = o.user_id
+    JOIN users u ON u.id = COALESCE(o.user_id, c.user_id)
+    ${onlyUserId ? sql`WHERE u.id = ${onlyUserId}` : sql``}
+    ORDER BY 1 DESC, u.name`;
+  return rows as unknown as StaffDay[];
 }
 
 export function canManageRates(user: User) {
