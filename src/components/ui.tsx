@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 export const inputCls =
   "w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm outline-none transition focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 disabled:bg-slate-50";
-export const labelCls = "mb-1 block text-xs font-semibold tracking-wide text-slate-500";
+export const labelCls = "mb-1 block text-xs font-semibold tracking-wide text-slate-600";
 export const btnPrimary =
   "inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60";
 export const btnGhost =
@@ -39,7 +39,7 @@ export function Panel({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
           <div>
             {title && <h3 className="text-base font-bold text-slate-800">{title}</h3>}
-            {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
+            {subtitle && <p className="mt-0.5 text-xs text-slate-600">{subtitle}</p>}
           </div>
           {action && <div className="flex items-center gap-2">{action}</div>}
         </div>
@@ -50,11 +50,11 @@ export function Panel({
 }
 
 const TONES: Record<string, { ring: string; value: string; bar: string; glow: string }> = {
-  green: { ring: "ring-emerald-100", value: "text-emerald-600", bar: "bg-emerald-500", glow: "from-emerald-500/15" },
-  red: { ring: "ring-rose-100", value: "text-rose-600", bar: "bg-rose-500", glow: "from-rose-500/15" },
-  amber: { ring: "ring-amber-100", value: "text-amber-600", bar: "bg-amber-500", glow: "from-amber-500/15" },
-  blue: { ring: "ring-sky-100", value: "text-sky-600", bar: "bg-sky-500", glow: "from-sky-500/15" },
-  indigo: { ring: "ring-indigo-100", value: "text-indigo-600", bar: "bg-indigo-500", glow: "from-indigo-500/15" },
+  green: { ring: "ring-emerald-100", value: "text-emerald-700", bar: "bg-emerald-500", glow: "from-emerald-500/15" },
+  red: { ring: "ring-rose-100", value: "text-rose-700", bar: "bg-rose-500", glow: "from-rose-500/15" },
+  amber: { ring: "ring-amber-100", value: "text-amber-700", bar: "bg-amber-500", glow: "from-amber-500/15" },
+  blue: { ring: "ring-sky-100", value: "text-sky-700", bar: "bg-sky-500", glow: "from-sky-500/15" },
+  indigo: { ring: "ring-indigo-100", value: "text-indigo-700", bar: "bg-indigo-500", glow: "from-indigo-500/15" },
   slate: { ring: "ring-slate-200", value: "text-slate-700", bar: "bg-slate-400", glow: "from-slate-400/15" },
 };
 
@@ -78,20 +78,20 @@ export function Stat({
     <div className={`relative overflow-hidden rounded-2xl bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.06),0_10px_30px_-18px_rgba(15,23,42,0.25)] ring-1 ${t.ring}`}>
       <div className={`pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-gradient-to-br ${t.glow} to-transparent`} />
       <div className="flex items-start justify-between gap-2">
-        <p className="text-xs font-semibold text-slate-500">{label}</p>
-        {icon && <span className="text-lg leading-none">{icon}</span>}
+        <p className="text-xs font-semibold text-slate-600">{label}</p>
+        {icon && <span className="text-3xl leading-none">{icon}</span>}
       </div>
       <p className={`mt-2 text-2xl font-extrabold tracking-tight ${t.value}`}>{value}</p>
-      {sub && <p className="mt-1 text-[11px] font-medium text-slate-500">{sub}</p>}
+      {sub && <p className="mt-1 text-[13px] font-medium text-slate-600">{sub}</p>}
       <div className={`mt-3 h-1 w-12 rounded-full ${t.bar}`} />
-      {hint && <p className="mt-2 text-[11px] text-slate-400">{hint}</p>}
+      {hint && <p className="mt-2 text-[13px] text-slate-500">{hint}</p>}
     </div>
   );
 }
 
 export function Chip({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${className}`}>
+    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[13px] font-semibold ring-1 ${className}`}>
       {children}
     </span>
   );
@@ -102,7 +102,7 @@ export function Field({ label, children, hint }: { label: string; children: Reac
     <label className="block">
       <span className={labelCls}>{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-[11px] text-slate-400">{hint}</span>}
+      {hint && <span className="mt-1 block text-[13px] text-slate-500">{hint}</span>}
     </label>
   );
 }
@@ -111,14 +111,14 @@ export function Empty({ text = "কোনো তথ্য পাওয়া য
   return (
     <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
       <span className="text-3xl">🗂️</span>
-      <p className="text-sm text-slate-500">{text}</p>
+      <p className="text-sm text-slate-600">{text}</p>
     </div>
   );
 }
 
 export function Th({ children, className = "" }: { children?: ReactNode; className?: string }) {
   return (
-    <th className={`whitespace-nowrap px-3 py-2 text-left text-[11px] font-bold uppercase tracking-wide text-slate-500 ${className}`}>
+    <th className={`whitespace-nowrap px-3 py-2 text-left text-[13px] font-bold uppercase tracking-wide text-slate-600 ${className}`}>
       {children}
     </th>
   );
@@ -154,10 +154,10 @@ export function PageHeader({
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[28px]">{title}</h1>
           {badge && (
-            <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200">{badge}</span>
+            <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[13px] font-bold text-emerald-700 ring-1 ring-emerald-200">{badge}</span>
           )}
         </div>
-        {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
+        {subtitle && <p className="mt-1 text-sm text-slate-600">{subtitle}</p>}
       </div>
       {action && <div className="flex flex-wrap items-center gap-2">{action}</div>}
     </div>

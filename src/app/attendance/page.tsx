@@ -48,7 +48,7 @@ export default async function AttendancePage({searchParams}: {searchParams: Prom
     <Notice ok={q.ok} error={q.error}/>
     <Panel title={bnDateLong(date)} subtitle="যাদের ঘর খালি রাখবেন তাদের হাজিরা সেভ হবে না"><form action={save} key={date + (q.ok ?? '')} className="space-y-3"><input type="hidden" name="date" value={date}/>
       {people.map((p: any) => { const cur: any = at.get(`${p.id}${date}`); return <div key={p.id} className="grid gap-2 border-b border-slate-100 pb-3 sm:grid-cols-[180px_auto_minmax(0,1fr)] sm:items-center">
-        <span className="text-sm font-bold">{p.name}<span className="block text-[11px] font-normal text-slate-500">{p.job_title || p.role}</span></span>
+        <span className="text-sm font-bold">{p.name}<span className="block text-[13px] font-normal text-slate-600">{p.job_title || p.role}</span></span>
         <span className="flex flex-wrap gap-3">{ATTENDANCE.map(s => <label key={s} className="flex items-center gap-1.5 text-sm"><input type="radio" name={`status:${p.id}`} value={s} defaultChecked={cur?.status === s}/>{ATT_META[s].label}</label>)}</span>
         <input name={`note:${p.id}`} defaultValue={cur?.note ?? ''} placeholder="নোট (থাকলে)" aria-label={`${p.name} নোট`} className={inputCls}/></div>; })}
       <button className={btnPrimary}>💾 হাজিরা সেভ করুন</button></form></Panel>

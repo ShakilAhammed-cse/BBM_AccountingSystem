@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { num, taka } from "@/lib/domain";
 
 /** Functions cannot be passed from server pages, so charts take a format name. */
@@ -9,6 +9,19 @@ const FORMATS: Record<Format, (n: number) => string> = { taka: (n) => taka(Math.
 
 export type ChartSeries = { key: string; label: string; color: string };
 export type ChartRow = { label: string } & Record<string, string | number>;
+
+/** Draws at the real width, so chart text keeps its size on phones and in narrow cards. */
+function useWidth() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(420);
+  useLayoutEffect(() => {
+    if (!ref.current) return;
+    const watch = new ResizeObserver(([e]) => setWidth(Math.max(240, Math.round(e.contentRect.width))));
+    watch.observe(ref.current);
+    return () => watch.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
 
 function niceMax(v: number): number {
   if (v <= 0) return 10;
@@ -22,7 +35,7 @@ function Legend({ series }: { series: ChartSeries[] }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
       {series.map((s) => (
-        <span key={s.key} className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+        <span key={s.key} className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-slate-600">
           <span className="h-2.5 w-2.5 rounded-full" style={{ background: s.color }} />
           {s.label}
         </span>
@@ -47,9 +60,9 @@ export function GroupedBarChart({
 }) {
   const valueFormat = FORMATS[format];
   const [hover, setHover] = useState<{ x: number; y: number; label: string; name: string; value: string; color: string } | null>(null);
-  const W = 560;
+  const [box, W] = useWidth();
   const H = height;
-  const pad = { l: 74, r: 16, t: 16, b: 34 };
+  const pad = { l: 84, r: 16, t: 16, b: 34 };
   const plotW = W - pad.l - pad.r;
   const plotH = H - pad.t - pad.b;
   const max = niceMax(Math.max(1, ...data.flatMap((d) => series.map((s) => Number(d[s.key]) || 0))));
@@ -57,10 +70,10 @@ export function GroupedBarChart({
   const gw = plotW / n;
   const bw = Math.min(30, (gw * 0.7) / Math.max(1, series.length));
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => max * f);
-  const labelStep = Math.ceil(n / maxLabels);
+  const labelStep = Math.ceil(n / Math.max(1, Math.min(maxLabels, Math.floor(plotW / 62))));
 
   return (
-    <div className="relative">
+    <div className="relative" ref={box}>
       <Legend series={series} />
       <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 w-full" style={{ height }}>
         {ticks.map((t, i) => {
@@ -68,7 +81,7 @@ export function GroupedBarChart({
           return (
             <g key={i}>
               <line x1={pad.l} x2={W - pad.r} y1={y} y2={y} stroke="#e2e8f0" strokeWidth="1" />
-              <text x={pad.l - 8} y={y + 4} textAnchor="end" fontSize="10" fill="#94a3b8">
+              <text x={pad.l - 8} y={y + 4} textAnchor="end" fontSize="13" fill="#475569">
                 {valueFormat(t)}
               </text>
             </g>
@@ -109,7 +122,7 @@ export function GroupedBarChart({
                 );
               })}
               {i % labelStep === 0 && (
-                <text x={x0 + gw / 2} y={H - 10} textAnchor="middle" fontSize="10" fill="#64748b">
+                <text x={x0 + gw / 2} y={H - 10} textAnchor="middle" fontSize="13" fill="#475569">
                   {d.label}
                 </text>
               )}
@@ -120,7 +133,7 @@ export function GroupedBarChart({
       </svg>
       {hover && (
         <div
-          className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-lg"
+          className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-lg bg-slate-900 px-2.5 py-1.5 text-[13px] font-semibold text-white shadow-lg"
           style={{ left: `${hover.x}%`, top: `${(hover.y / H) * 100}%` }}
         >
           <span className="block text-slate-300">{hover.label}</span>
@@ -151,9 +164,9 @@ export function TrendLineChart({
   const valueFormat = FORMATS[format];
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
-  const W = 560;
+  const [box, W] = useWidth();
   const H = height;
-  const pad = { l: 74, r: 16, t: 16, b: 34 };
+  const pad = { l: 84, r: 16, t: 16, b: 34 };
   const plotW = W - pad.l - pad.r;
   const plotH = H - pad.t - pad.b;
   const values = data.flatMap((d) => series.map((s) => Number(d[s.key]) || 0));
@@ -164,11 +177,11 @@ export function TrendLineChart({
   const xAt = (i: number) => pad.l + (n === 1 ? plotW / 2 : (i * plotW) / (n - 1));
   const yAt = (v: number) => pad.t + plotH - ((v - min) / (max - min)) * plotH;
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => min + (max - min) * f);
-  const labelStep = Math.ceil(n / maxLabels);
+  const labelStep = Math.ceil(n / Math.max(1, Math.min(maxLabels, Math.floor(plotW / 62))));
   const hover = hoverIdx !== null ? data[hoverIdx] : null;
 
   return (
-    <div className="relative">
+    <div className="relative" ref={box}>
       <Legend series={series} />
       <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 w-full" style={{ height }}>
         <defs>
@@ -184,7 +197,7 @@ export function TrendLineChart({
           return (
             <g key={i}>
               <line x1={pad.l} x2={W - pad.r} y1={y} y2={y} stroke="#e2e8f0" strokeWidth="1" />
-              <text x={pad.l - 8} y={y + 4} textAnchor="end" fontSize="10" fill="#94a3b8">
+              <text x={pad.l - 8} y={y + 4} textAnchor="end" fontSize="13" fill="#475569">
                 {valueFormat(t)}
               </text>
             </g>
@@ -224,7 +237,7 @@ export function TrendLineChart({
         ))}
         {data.map((d, i) =>
           i % labelStep === 0 ? (
-            <text key={`l-${i}`} x={xAt(i)} y={H - 10} textAnchor="middle" fontSize="10" fill="#64748b">
+            <text key={`l-${i}`} x={xAt(i)} y={H - 10} textAnchor="middle" fontSize="13" fill="#475569">
               {d.label}
             </text>
           ) : null,
@@ -232,7 +245,7 @@ export function TrendLineChart({
       </svg>
       {hover && (
         <div
-          className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-lg bg-slate-900 px-2.5 py-2 text-[11px] font-semibold text-white shadow-lg"
+          className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-lg bg-slate-900 px-2.5 py-2 text-[13px] font-semibold text-white shadow-lg"
           style={{
             left: `${(xAt(hoverIdx ?? 0) / W) * 100}%`,
             top: `${(Math.min(...series.map((s) => yAt(Number(hover[s.key]) || 0))) / H) * 100}%`,
@@ -306,10 +319,10 @@ export function DonutChart({
             onMouseLeave={() => setHover(null)}
           />
         ))}
-        <text x={cx} y={cy - 4} textAnchor="middle" fontSize="11" fill="#64748b">
+        <text x={cx} y={cy - 4} textAnchor="middle" fontSize="13" fill="#475569">
           {hover !== null ? `${arcs[hover].pctv.toFixed(1)}%` : centerLabel}
         </text>
-        <text x={cx} y={cy + 14} textAnchor="middle" fontSize="13" fontWeight="700" fill="#0f172a">
+        <text x={cx} y={cy + 14} textAnchor="middle" fontSize="15" fontWeight="700" fill="#0f172a">
           {hover !== null ? valueFormat(arcs[hover].value) : centerValue ?? valueFormat(total)}
         </text>
       </svg>
@@ -328,7 +341,7 @@ export function DonutChart({
             <span className="shrink-0 font-bold text-slate-600">{valueFormat(a.value)}</span>
           </div>
         ))}
-        {arcs.length === 0 && <p className="text-sm text-slate-400">ডেটা নেই</p>}
+        {arcs.length === 0 && <p className="text-sm text-slate-500">ডেটা নেই</p>}
       </div>
     </div>
   );
@@ -360,7 +373,7 @@ export function HBarChart({
           <span className="min-w-16 shrink-0 text-right text-xs font-bold text-slate-700">{valueFormat(d.value)}</span>
         </div>
       ))}
-      {data.length === 0 && <p className="text-sm text-slate-400">ডেটা নেই</p>}
+      {data.length === 0 && <p className="text-sm text-slate-500">ডেটা নেই</p>}
     </div>
   );
 }

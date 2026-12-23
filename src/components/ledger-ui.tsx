@@ -62,15 +62,15 @@ export function TxnTable({rows, remove, max = 'max-h-[640px]'}: {rows: Txn[]; re
   return <div className={`scroll-hint overflow-auto ${max}`}><table className="min-w-full">
     <thead className="sticky top-0 z-10 bg-slate-50"><tr><Th>তারিখ / #</Th><Th>ধরন</Th><Th>খাত</Th><Th>বিবরণ</Th><Th>স্টাফ</Th><Th>মাধ্যম</Th><Th className="text-right">পরিমাণ</Th><Th/></tr></thead>
     <tbody className="divide-y divide-slate-100">{rows.map(t => <tr key={t.key} className="hover:bg-slate-50">
-      <Td><span className="text-xs font-semibold">{bnShortDate(t.date)}</span><span className="block font-mono text-[10px] text-slate-400">{t.ref}</span></Td>
+      <Td><span className="text-xs font-semibold">{bnShortDate(t.date)}</span><span className="block font-mono text-[13px] text-slate-500">{t.ref}</span></Td>
       <Td><Chip className={TYPE_META[t.type].chip}>{TYPE_META[t.type].label}</Chip></Td>
       <Td className="text-xs">{t.category}</Td>
       <Td className="max-w-[240px] truncate text-xs">{t.description || '—'}</Td>
       <Td className="text-xs">{t.staff ?? '—'}</Td>
-      <Td className="text-[11px] text-slate-500">{t.payment || '—'}</Td>
+      <Td className="text-[13px] text-slate-600">{t.payment || '—'}</Td>
       <Td className={`text-right font-bold ${isIncome(t.type) ? 'text-emerald-600' : 'text-rose-600'}`}>{isIncome(t.type) ? '+' : '−'}{taka(t.amount)}</Td>
-      <Td>{t.source === 'auto' ? <span title="অর্ডার বা বেতন থেকে নিজে থেকে এসেছে" className="rounded bg-emerald-100 px-1 text-[10px] font-bold text-emerald-700">A</span>
-        : remove && t.entryId && <form action={remove}><input type="hidden" name="id" value={t.entryId}/><ConfirmButton message={`${t.ref} এন্ট্রিটি মুছবেন?`} className="text-[11px] font-semibold text-rose-500 hover:underline">মুছুন</ConfirmButton></form>}</Td>
+      <Td>{t.source === 'auto' ? <span title="অর্ডার বা বেতন থেকে নিজে থেকে এসেছে" className="rounded bg-emerald-100 px-1 text-[13px] font-bold text-emerald-700">A</span>
+        : remove && t.entryId && <form action={remove}><input type="hidden" name="id" value={t.entryId}/><ConfirmButton message={`${t.ref} এন্ট্রিটি মুছবেন?`} className="text-[13px] font-semibold text-rose-500 hover:underline">মুছুন</ConfirmButton></form>}</Td>
     </tr>)}</tbody>
   </table></div>;
 }

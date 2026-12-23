@@ -3,6 +3,7 @@ import {requireUser} from '@/lib/auth';
 import {sql} from '@/lib/db';
 import {audit} from '@/lib/audit';
 import {digits,numberBn,shortDate,today,validDate,currentMonth,monthBounds} from '@/lib/domain';
+import {statusSql} from '@/lib/order-status';
 import {conversion} from '@/lib/order-meta';
 import {redirect} from 'next/navigation';
 
@@ -17,7 +18,7 @@ export default async function CallLog({searchParams}:{searchParams:Promise<Recor
   // One row per date and staff that has a call entry or an order.
   const rows=await sql`
     WITH o AS (
-      SELECT t.date,t.staff_id user_id,count(*) FILTER (WHERE COALESCE(t.order_status,'confirmed')<>'pending')::int confirmed FROM transactions t
+      SELECT t.date,t.staff_id user_id,count(*) FILTER (WHERE ${statusSql()}<>'pending')::int confirmed FROM transactions t
       WHERE t.deleted_at IS NULL AND t.staff_id IS NOT NULL AND t.date>=${start} AND t.date<${end}
       ${staffFilter?sql`AND t.staff_id=${staffFilter}`:sql``} GROUP BY t.date,t.staff_id
     ), c AS (

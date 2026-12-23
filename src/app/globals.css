@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* One step larger than the Tailwind defaults: Bangla letters are hard to read below 14px. */
+@theme {
+  --text-xs: 0.875rem;
+  --text-sm: 1rem;
+  --text-base: 1.0625rem;
+}
+
 :root {
   color-scheme: light;
 }
@@ -87,7 +94,7 @@ table {
   .grid.cards { display: grid; gap: 0.75rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; padding: 1.25rem; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06); }
   .card h2, .page-title { font-weight: 800; font-size: 1.05rem; margin-bottom: 0.75rem; }
-  .card h3 { font-size: 0.75rem; font-weight: 600; color: #64748b; margin-bottom: 0.375rem; }
+  .card h3 { font-size: 0.875rem; font-weight: 600; color: #475569; margin-bottom: 0.375rem; }
   .metric { font-size: 1.4rem; font-weight: 800; }
   .section-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 1rem; }
   .section-title h1 { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.01em; }
@@ -99,26 +106,26 @@ table {
   .btn.danger { background: #fff1f2; color: #be123c; border: 1px solid #fecdd3; }
   .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.875rem; }
   .form-grid.narrow { gap: 0.75rem; }
-  .field label { display: block; font-size: 0.75rem; font-weight: 600; color: #64748b; margin-bottom: 0.25rem; }
+  .field label { display: block; font-size: 0.875rem; font-weight: 600; color: #475569; margin-bottom: 0.25rem; }
   .field input:not([type='checkbox']), .field select, .field textarea, .filters input, .filters select {
-    width: 100%; padding: 0.5rem 0.75rem; border: 1px solid #e2e8f0; border-radius: 0.75rem; background: #fff; font-size: 0.875rem; color: #1e293b; }
+    width: 100%; padding: 0.5rem 0.75rem; border: 1px solid #e2e8f0; border-radius: 0.75rem; background: #fff; font-size: 1rem; color: #1e293b; }
   .field input[readonly] { background: #f8fafc; }
   .field textarea { min-height: 70px; }
   .full { grid-column: 1 / -1; }
   .filters { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.625rem; margin-bottom: 0.875rem; }
   .table-wrap { overflow: auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; }
   .table-wrap table { width: 100%; min-width: 760px; }
-  .table-wrap th, .table-wrap td { padding: 0.6rem 0.75rem; border-bottom: 1px solid #f1f5f9; text-align: left; white-space: nowrap; font-size: 0.875rem; }
-  .table-wrap th { background: #f8fafc; font-size: 0.75rem; font-weight: 700; color: #475569; }
+  .table-wrap th, .table-wrap td { padding: 0.6rem 0.75rem; border-bottom: 1px solid #f1f5f9; text-align: left; white-space: nowrap; font-size: 1rem; }
+  .table-wrap th { background: #f8fafc; font-size: 0.875rem; font-weight: 700; color: #475569; }
   .table-wrap tfoot td { font-weight: 800; background: #f8fafc; border-top: 2px solid #e2e8f0; }
   .sheet th, .sheet td { border-right: 1px solid #f1f5f9; }
-  .sheet tr.empty td { color: #94a3b8; }
-  .muted { color: #64748b; font-size: 0.875rem; }
-  .pill { display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; background: #e2e8f0; font-size: 0.75rem; font-weight: 600; }
+  .sheet tr.empty td { color: #64748b; }
+  .muted { color: #475569; font-size: 0.875rem; }
+  .pill { display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; background: #e2e8f0; font-size: 0.875rem; font-weight: 600; }
   .pill.green { background: #d1fae5; color: #065f46; }
   .pill.red { background: #fee2e2; color: #991b1b; }
   .actions { display: flex; gap: 0.375rem; }
-  .actions .btn, .rate-form .btn { padding: 0.3rem 0.65rem; font-size: 0.75rem; }
+  .actions .btn, .rate-form .btn { padding: 0.3rem 0.65rem; font-size: 0.875rem; }
   .notice { padding: 0.7rem 0.9rem; border-radius: 0.75rem; background: #ecfdf5; color: #065f46; margin-bottom: 0.875rem; font-weight: 600; font-size: 0.875rem; }
   .notice.error { background: #fff1f2; color: #be123c; }
   .spacer { height: 0.875rem; }

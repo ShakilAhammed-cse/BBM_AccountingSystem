@@ -19,8 +19,9 @@ export function isOrderStatus(value: unknown): value is OrderStatus {
   return typeof value === 'string' && (ORDER_STATUSES as readonly string[]).includes(value);
 }
 
-/** Existing orders saved before statuses existed have NULL and count as Confirmed. */
+/** Orders saved before statuses existed have NULL. They were all delivered long ago. */
 export function effectiveStatus(value: unknown): OrderStatus {
+  if (value == null) return 'delivered';
   return isOrderStatus(value) ? value : 'confirmed';
 }
 

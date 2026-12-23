@@ -99,7 +99,7 @@ export default async function Orders({searchParams}: {searchParams: Promise<Quer
         </FilterForm></Card>
         <Panel title="স্টাফভিত্তিক কনফার্ম ও ডেলিভারি কাউন্টার" subtitle="উপরের ফিল্টার অনুযায়ী, নিজে থেকে হিসাব হয়">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{counters.map((s: any) => <div key={s.id} className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
-            <p className="text-sm font-bold text-slate-800">{s.name}</p><p className="text-[11px] text-slate-500">{s.job_title || s.role} • {rateText(s.commission_type, s.commission_rate)}</p>
+            <p className="text-sm font-bold text-slate-800">{s.name}</p><p className="text-[13px] text-slate-600">{s.job_title || s.role} • {rateText(s.commission_type, s.commission_rate)}</p>
             <div className="my-2 flex gap-2"><Chip className={STATUS_META.confirmed.chip}>কনফার্ম {num(s.confirmed)}</Chip><Chip className={STATUS_META.delivered.chip}>ডেলিভার্ড {num(s.delivered)}</Chip></div>
             <MiniBar value={s.confirmed} max={most} tone="bg-indigo-500"/></div>)}</div>
         </Panel>
@@ -116,15 +116,15 @@ export default async function Orders({searchParams}: {searchParams: Promise<Quer
   </div></AppShell>;
 
   function Row({o}: {o: Order}) {
-    const small = 'block text-[11px] text-slate-500';
+    const small = 'block text-[13px] text-slate-600';
     return <tr className={o.counted ? 'hover:bg-emerald-50/40' : 'opacity-70'}>
       <td className="font-mono font-bold">#{o.order_no}</td><td>{shortDate(o.date)}</td><td>{o.shop}</td>
       <td className="font-semibold">{o.customer}{o.address && <span className={`${small} max-w-[200px] truncate font-normal`}>{o.address}</span>}</td><td>{o.phone}</td>
-      <td>{o.product}{(o.quantity ?? 1) > 1 && <span className={small}>{num(o.quantity)} × {taka(o.unit_price)}</span>}{(o.courier || o.advance > 0) && <span className={small}>{[o.courier, o.advance > 0 && `অগ্রিম ${taka(o.advance)}`].filter(Boolean).join(' • ')}</span>}{o.notes && <span className="block max-w-[220px] truncate text-[11px] italic text-amber-600">📝 {o.notes}</span>}</td>
+      <td>{o.product}{(o.quantity ?? 1) > 1 && <span className={small}>{num(o.quantity)} × {taka(o.unit_price)}</span>}{(o.courier || o.advance > 0) && <span className={small}>{[o.courier, o.advance > 0 && `অগ্রিম ${taka(o.advance)}`].filter(Boolean).join(' • ')}</span>}{o.notes && <span className="block max-w-[220px] truncate text-[13px] italic text-amber-600">📝 {o.notes}</span>}</td>
       <td>{taka(o.purchase)}</td><td>{taka(o.extra)}{o.courier_fee > 0 && <span className={small}>কুরিয়ার {taka(o.courier_fee)}</span>}</td>
       <td className="font-bold">{taka(o.sale)}{o.delivery_charge > 0 && <span className={`${small} font-normal`}>ডেলিভারি {taka(o.delivery_charge)}</span>}</td>
       <td className="text-rose-600">{taka(o.commission)}</td><td className={`font-bold ${o.net < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>{taka(o.net)}</td>
-      <td>{o.seller || <span className="text-slate-400">নির্ধারিত নয়</span>}</td>
+      <td>{o.seller || <span className="text-slate-500">নির্ধারিত নয়</span>}</td>
       <td>{canEdit ? <StatusSelect id={o.id} value={o.status} action={changeStatus}/> : <Chip className={STATUS_META[o.status].chip}>{STATUS_LABEL[o.status]}</Chip>}{o.delivered_on && <span className={small}>{shortDate(o.delivered_on)}</span>}</td>
       <td><div className="actions">{canEdit && <Link className="btn secondary" href={`/transactions/${o.id}/edit`}>Edit</Link>}{canDelete && <form action={remove}><input type="hidden" name="id" value={o.id}/><ConfirmButton message={`অর্ডার #${o.order_no} মুছবেন?`} className="btn danger">Delete</ConfirmButton></form>}</div></td>
     </tr>;

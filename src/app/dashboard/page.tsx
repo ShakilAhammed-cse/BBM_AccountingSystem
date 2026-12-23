@@ -48,7 +48,7 @@ export default async function Dashboard({searchParams}: {searchParams: Promise<Q
     <Notice ok={q.ok} error={q.error}/>
     <div className="grid gap-3 sm:grid-cols-3">{quick.map(x => <Link key={x.href} href={x.href} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-emerald-300">
       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-50 text-xl">{x.icon}</span>
-      <span className="min-w-0"><span className="block text-sm font-bold text-slate-800">{x.t} →</span><span className="block truncate text-[11px] text-slate-500">{x.d}</span></span></Link>)}</div>
+      <span className="min-w-0"><span className="block text-sm font-bold text-slate-800">{x.t} →</span><span className="block truncate text-[13px] text-slate-600">{x.d}</span></span></Link>)}</div>
 
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <Stat label="মোট বিক্রয়" value={taka(all.sale)} sub={`চলতি মাস: ${taka(cur.sale)}`} tone="green" icon="📈"/>
@@ -65,7 +65,7 @@ export default async function Dashboard({searchParams}: {searchParams: Promise<Q
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">{[
       ['🧾 আজকের অর্ডার', ordersToday.length], ['✅ আজ কনফার্ম', ordersToday.filter(o => o.counted).length], ['🚚 আজ ডেলিভারি', deliveredToday],
       ['📞 আজ কল', sum(calls.filter(c => c.date === now), c => Number(c.calls))], ['📦 মাসের ডেলিভারি', orders.filter(o => o.delivered_on && o.delivered_on >= start && o.delivered_on < end).length], ['⏳ পেন্ডিং অর্ডার', status[0].n],
-    ].map(([l, v]) => <Card key={l} className="px-4 py-3"><p className="text-[11px] font-semibold text-slate-500">{l}</p><p className="mt-1 text-xl font-extrabold text-slate-800">{num(v)}</p></Card>)}</div>
+    ].map(([l, v]) => <Card key={l} className="px-4 py-3"><p className="text-[13px] font-semibold text-slate-600">{l}</p><p className="mt-1 text-xl font-extrabold text-slate-800">{num(v)}</p></Card>)}</div>
 
     <div className="grid gap-4 xl:grid-cols-3">
       <Panel title="বিক্রয় বনাম ক্রয় ও খরচ" subtitle="গত ১৪ দিন"><GroupedBarChart data={series} height={230} series={[{key: 'sale', label: 'বিক্রয়', color: '#10b981'}, {key: 'purchase', label: 'ক্রয়', color: '#f59e0b'}, {key: 'expense', label: 'খরচ', color: '#ef4444'}]}/></Panel>
@@ -89,7 +89,7 @@ export default async function Dashboard({searchParams}: {searchParams: Promise<Q
     <div className={`grid gap-4 ${isStaff ? '' : 'xl:grid-cols-2'}`}>
       <Panel title="সর্বশেষ অর্ডার" action={<More href="/transactions">সব দেখুন</More>} bodyClass="!px-0"><div className="overflow-x-auto"><table className="min-w-full">
         <thead className="bg-slate-50"><tr><Th>অর্ডার</Th><Th>কাস্টমার</Th><Th>পণ্য</Th><Th>স্টাফ</Th><Th>টাকা</Th><Th>স্ট্যাটাস</Th></tr></thead>
-        <tbody className="divide-y divide-slate-100">{orders.slice(0, 8).map(o => <tr key={o.id}><Td className="font-mono text-xs">#{o.order_no}<span className="block text-slate-400">{bnShortDate(o.date)}</span></Td><Td>{o.customer}</Td><Td className="max-w-[160px] truncate text-xs">{o.product}</Td><Td className="text-xs">{o.seller ?? '—'}</Td><Td className="font-semibold">{taka(o.sale)}</Td><Td><Chip className={STATUS_META[o.status].chip}>{STATUS_LABEL[o.status]}</Chip></Td></tr>)}</tbody>
+        <tbody className="divide-y divide-slate-100">{orders.slice(0, 8).map(o => <tr key={o.id}><Td className="font-mono text-xs">#{o.order_no}<span className="block text-slate-500">{bnShortDate(o.date)}</span></Td><Td>{o.customer}</Td><Td className="max-w-[160px] truncate text-xs">{o.product}</Td><Td className="text-xs">{o.seller ?? '—'}</Td><Td className="font-semibold">{taka(o.sale)}</Td><Td><Chip className={STATUS_META[o.status].chip}>{STATUS_LABEL[o.status]}</Chip></Td></tr>)}</tbody>
       </table></div></Panel>
       {!isStaff && <Panel title="সর্বশেষ ট্রানজেকশন" action={<More href="/ledger">মূল খাতা</More>} bodyClass="!px-0"><TxnTable rows={txns.slice(0, 10)}/></Panel>}
     </div>

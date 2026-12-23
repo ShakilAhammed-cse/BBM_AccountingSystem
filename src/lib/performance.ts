@@ -1,9 +1,9 @@
 import {sql} from './db';
 import {money, type User} from './domain';
 import {audit} from './audit';
-import {commissionSql, countedSql} from './order-status';
+import {commissionSql, countedSql, statusSql} from './order-status';
 
-const CONFIRMED = () => sql`count(*) FILTER (WHERE COALESCE(t.order_status, 'confirmed') <> 'pending')::int`;
+const CONFIRMED = () => sql`count(*) FILTER (WHERE ${statusSql()} <> 'pending')::int`;
 
 /**
  * "Confirmed orders" = every order the staff took in the period except those still
@@ -22,10 +22,10 @@ export async function staffPerformance(start: string, endExclusive: string, only
     WITH o AS (
       SELECT t.staff_id,
         ${CONFIRMED()} confirmed,
-        count(*) FILTER (WHERE t.order_status = 'delivered')::int delivered,
-        count(*) FILTER (WHERE t.order_status = 'pending')::int pending,
+        count(*) FILTER (WHERE ${statusSql()} = 'delivered')::int delivered,
+        count(*) FILTER (WHERE ${statusSql()} = 'pending')::int pending,
         COALESCE(sum(t.sale) FILTER (WHERE ${countedSql()}), 0)::bigint revenue,
-        count(*) FILTER (WHERE t.order_status IN ('returned', 'cancelled'))::int returned,
+        count(*) FILTER (WHERE ${statusSql()} IN ('returned', 'cancelled'))::int returned,
         COALESCE(sum(${commissionSql()}), 0)::bigint commission
       FROM transactions t LEFT JOIN users su ON su.id = t.staff_id
       WHERE t.deleted_at IS NULL AND t.staff_id IS NOT NULL AND t.date >= ${start} AND t.date < ${endExclusive}
@@ -51,8 +51,8 @@ export async function dailyPerformance(userId: string, start: string, endExclusi
   const rows = await sql`
     WITH o AS (
       SELECT t.date, ${CONFIRMED()} confirmed,
-        count(*) FILTER (WHERE t.order_status = 'delivered')::int delivered,
-        count(*) FILTER (WHERE t.order_status IN ('returned', 'cancelled'))::int returned,
+        count(*) FILTER (WHERE ${statusSql()} = 'delivered')::int delivered,
+        count(*) FILTER (WHERE ${statusSql()} IN ('returned', 'cancelled'))::int returned,
         COALESCE(sum(${commissionSql()}), 0)::bigint commission
       FROM transactions t LEFT JOIN users su ON su.id = t.staff_id
       WHERE t.deleted_at IS NULL AND t.staff_id = ${userId} AND t.date >= ${start} AND t.date < ${endExclusive}
@@ -75,7 +75,7 @@ export async function staffDays(start: string, endExclusive: string, onlyUserId?
   const rows = await sql`
     WITH o AS (
       SELECT t.date, t.staff_id user_id, ${CONFIRMED()} confirmed,
-        count(*) FILTER (WHERE t.order_status = 'delivered')::int delivered,
+        count(*) FILTER (WHERE ${statusSql()} = 'delivered')::int delivered,
         COALESCE(sum(${commissionSql()}), 0)::bigint commission,
         COALESCE(sum(t.sale) FILTER (WHERE ${countedSql()}), 0)::bigint revenue
       FROM transactions t LEFT JOIN users su ON su.id = t.staff_id

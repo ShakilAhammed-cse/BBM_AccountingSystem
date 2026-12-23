@@ -1,6 +1,6 @@
 import {sql} from './db';
 import {effectiveStatus, isCounted, type OrderStatus} from './order-meta';
-import {commissionSql} from './order-status';
+import {commissionSql, statusSql} from './order-status';
 import type {TxnType} from './format';
 import type {User} from './domain';
 
@@ -36,7 +36,7 @@ export async function listOrders(f: Filter = {}): Promise<Order[]> {
       ${f.orderNo ? sql`AND t.order_no = ${f.orderNo}` : sql``}
       ${f.search ? sql`AND (t.customer ILIKE ${like(f.search)} OR t.phone ILIKE ${like(f.search)})` : sql``}
       ${f.product ? sql`AND t.product ILIKE ${like(f.product)}` : sql``}
-      ${f.status ? sql`AND COALESCE(t.order_status, 'confirmed') = ${f.status}` : sql``}
+      ${f.status ? sql`AND ${statusSql()} = ${f.status}` : sql``}
     ORDER BY t.date DESC, t.created_at DESC ${f.limit ? sql`LIMIT ${f.limit}` : sql``}`;
   return rows.map((r: any) => {
     const status = effectiveStatus(r.order_status);
@@ -44,7 +44,7 @@ export async function listOrders(f: Filter = {}): Promise<Order[]> {
     return {...r, order_no: Number(r.order_no), purchase: Number(r.purchase), extra: Number(r.extra), sale: Number(r.sale),
       delivery_charge: Number(r.delivery_charge), courier_fee: Number(r.courier_fee), advance: Number(r.advance),
       unit_price: r.unit_price == null ? null : Number(r.unit_price),
-      status, commission, net: Number(r.profit) - commission, counted: isCounted(status)};
+      status, delivered_on: r.delivered_on ?? (status === 'delivered' ? r.date : null), commission, net: Number(r.profit) - commission, counted: isCounted(status)};
   });
 }
 

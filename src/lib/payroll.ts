@@ -1,5 +1,6 @@
 import {sql} from './db';
 import {monthBounds} from './domain';
+import {statusSql} from './order-status';
 import {staffPerformance} from './performance';
 
 export type PayRow = {
@@ -17,7 +18,7 @@ export async function payroll(month: string): Promise<PayRow[]> {
       s.deduction, s.advance, s.paid, s.paid_on::text paid_on, s.notes
     FROM users u LEFT JOIN salaries s ON s.user_id = u.id AND s.month = ${start}
     WHERE (u.active AND u.role IN ('admin', 'staff')) OR s.id IS NOT NULL
-      OR EXISTS (SELECT 1 FROM transactions t WHERE t.staff_id = u.id AND t.order_status = 'delivered' AND t.deleted_at IS NULL AND t.date >= ${start} AND t.date < ${end})
+      OR EXISTS (SELECT 1 FROM transactions t WHERE t.staff_id = u.id AND ${statusSql()} = 'delivered' AND t.deleted_at IS NULL AND t.date >= ${start} AND t.date < ${end})
     ORDER BY u.name`;
   const att = await sql`SELECT user_id, status, count(*)::int n FROM attendance WHERE date >= ${start} AND date < ${end} GROUP BY user_id, status`;
   const comments = await sql`

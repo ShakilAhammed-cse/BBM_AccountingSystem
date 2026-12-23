@@ -62,7 +62,7 @@ export default async function Salaries({searchParams}: {searchParams: Promise<Qu
       <Field label="নোট"><input name="notes" defaultValue={r.notes} className={inputCls}/></Field>
       <button className={btnPrimary}>সংরক্ষণ করুন</button></form>
     <form action={comment} className="mt-4 flex gap-2 border-t border-slate-100 pt-3" key={`c${r.comments.length}`}><input type="hidden" name="user_id" value={r.id}/><input name="message" required placeholder="মন্তব্য লিখুন" aria-label="মন্তব্য" className={inputCls}/><button className="btn secondary">যোগ</button></form>
-    {r.comments.map(c => <p key={c.id} className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700">{c.message}<span className="block text-[10px] text-slate-400">{c.author} • {bnDate(c.date)}</span></p>)}
+    {r.comments.map(c => <p key={c.id} className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700">{c.message}<span className="block text-[13px] text-slate-500">{c.author} • {bnDate(c.date)}</span></p>)}
   </Panel>;
 
   return <AppShell user={user}><div className="space-y-5">

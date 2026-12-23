@@ -32,7 +32,7 @@ export default function TransactionForm({fields, defaults: d = {}, products = []
   };
   const amount = (name: string, label: string) => <div className="field"><label>{label}</label><input name={name} inputMode="decimal" defaultValue={saved ? taka(d[name]) : '0'}/></div>;
   const single = staff.length === 1;
-  const status = effectiveStatus(d.order_status);
+  const status = saved ? effectiveStatus(d.order_status) : 'confirmed';
 
   return <div className={narrow ? 'form-grid narrow' : 'form-grid'}>
     {d.order_no && <div className="field"><label>Order ID</label><input value={`#${d.order_no}`} readOnly/></div>}
@@ -40,6 +40,7 @@ export default function TransactionForm({fields, defaults: d = {}, products = []
     <div className="field"><label>দোকান *</label><select name="shop_id" required defaultValue={d.shop_id || (shops.length === 1 ? shops[0].id : '')}><option value="">দোকান নির্বাচন করুন</option>{shops.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
     <div className="field"><label>স্টাফ (কে অর্ডারটি নিয়েছে){staffRequired ? ' *' : ''}</label><select name="staff_id" required={staffRequired} defaultValue={d.staff_id || (single ? staff[0].id : '')}>{!single && <option value="">স্টাফ নির্বাচন করুন</option>}{staff.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
     <div className="field"><label>অর্ডার স্ট্যাটাস</label>{canSetStatus ? <select name="order_status" defaultValue={status}>{ORDER_STATUSES.map(s => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}</select> : <input value={STATUS_LABEL[status]} readOnly/>}</div>
+    {canSetStatus && <div className="field"><label>ডেলিভারির তারিখ (ডেলিভার্ড হলে)</label><input type="date" name="delivered_on" defaultValue={d.delivered_on ?? (saved && status === 'delivered' ? d.date : '')}/></div>}
     {input('customer')}{input('phone', {type: 'tel'})}
     <div className="field full"><label>ঠিকানা</label><input name="address" defaultValue={d.address ?? ''} placeholder="জেলা, এলাকা"/></div>
     {input('product')}
