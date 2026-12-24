@@ -17,15 +17,26 @@ export function rangeFrom(q: Query, fallback = '') {
   return {range: preset ? range : '', from, to};
 }
 
+/** Text for the screen. Database and network errors carry a code: they go to the log instead. */
+export function errorText(e: unknown): string {
+  if (e instanceof Error && !('code' in e) && !('severity' in e)) return e.message;
+  console.error(e);
+  return 'সংরক্ষণ করা যায়নি, তথ্যগুলো দেখে আবার চেষ্টা করুন';
+}
+
+/** For forms in a popup: returns the error, so the popup keeps what was typed, or moves on when it worked. */
+export async function attempt(work: () => Promise<{path: string; ok: string}>): Promise<{error: string}> {
+  let done;
+  try { done = await work(); } catch (e) { return {error: errorText(e)}; }
+  redirect(`${done.path}${done.path.includes('?') ? '&' : '?'}ok=${encodeURIComponent(done.ok)}`);
+}
+
 /** Runs a form action, then returns to `path` with a success or error message. */
 export async function finish(path: string, work: () => Promise<string>): Promise<never> {
   let key = 'ok', text: string;
   try { text = await work(); } catch (e) {
     key = 'error';
-    // Database messages are for the log, not the screen.
-    const known = e instanceof Error && e.name !== 'PostgresError';
-    if (!known) console.error(e);
-    text = known ? (e as Error).message : 'সংরক্ষণ করা যায়নি, তথ্যগুলো দেখে আবার চেষ্টা করুন';
+    text = errorText(e);
   }
   redirect(`${path}${path.includes('?') ? '&' : '?'}${key}=${encodeURIComponent(text)}`);
 }

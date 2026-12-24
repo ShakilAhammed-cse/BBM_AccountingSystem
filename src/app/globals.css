@@ -66,7 +66,7 @@ table {
 
   /* ছোট স্ক্রিনে টেবিলের ফন্ট ও সেল প্যাডিং আরামদায়ক */
   table {
-    font-size: 12px;
+    font-size: 14px;
   }
   th,
   td {
@@ -79,6 +79,13 @@ table {
   select,
   textarea {
     font-size: 16px;
+  }
+
+  /* আঙুলে চাপার মতো বড় বোতাম */
+  button,
+  select,
+  .btn {
+    min-height: 44px;
   }
 
   /* ছোট স্ক্রিনে সংখ্যাগুলো যেন ভাঙে না */
@@ -144,3 +151,11 @@ table {
 button:not(:disabled) { cursor: pointer; }
 /* Wide tables scroll inside their own card instead of stretching the page. */
 @layer base { main .grid > * { min-width: 0; } }
+
+/* Popups: a sheet from the bottom on phones, centred on larger screens. */
+dialog.popup { width: 100%; max-width: 48rem; margin: auto 0 0; padding: 0; border: 0; border-radius: 1.5rem 1.5rem 0 0; overflow: hidden; background: #fff; color: #1e293b; white-space: normal; box-shadow: 0 25px 60px -15px rgba(15, 23, 42, 0.5); }
+dialog.popup.wide { max-width: 56rem; }
+dialog.popup::backdrop { background: rgba(15, 23, 42, 0.6); }
+@media (min-width: 640px) { dialog.popup { width: calc(100% - 2rem); margin: auto; border-radius: 1rem; } }
+@media (max-width: 639px) { dialog.popup { max-width: none; } }
+html:has(dialog.popup[open]) { overflow: hidden; }

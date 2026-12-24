@@ -1,3 +1,4 @@
+import {errorText} from '@/lib/pages';
 import AppShell from '@/components/AppShell';
 import {requireUser} from '@/lib/auth';
 import {sql} from '@/lib/db';
@@ -43,7 +44,7 @@ export default async function CallLog({searchParams}:{searchParams:Promise<Recor
       calls=Number(raw);
       if(!userId)throw Error('স্টাফ নির্বাচন করুন');
       if(!(await sql`SELECT 1 FROM users WHERE id=${userId}`).length)throw Error('স্টাফ পাওয়া যায়নি');
-    }catch(e){redirect('/calls?error='+encodeURIComponent(e instanceof Error?e.message:'সংরক্ষণ ব্যর্থ'))}
+    }catch(e){redirect('/calls?error='+encodeURIComponent(errorText(e)))}
     const old=(await sql`SELECT * FROM call_logs WHERE date=${date} AND user_id=${userId}`)[0];
     const [row]=await sql`INSERT INTO call_logs(date,user_id,calls,created_by) VALUES(${date},${userId},${calls},${u.id})
       ON CONFLICT(date,user_id) DO UPDATE SET calls=excluded.calls,updated_at=now() RETURNING *`;

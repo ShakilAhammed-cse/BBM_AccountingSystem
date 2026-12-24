@@ -1,8 +1,9 @@
+import Link from 'next/link';
 import AppShell from '@/components/AppShell';
 import {DonutChart, HBarChart, TrendLineChart} from '@/components/charts';
 import {EntryForm, RangeFilter} from '@/components/ledger-ui';
 import {ConfirmButton} from '@/components/controls';
-import {BarRow, Chip, Empty, ExcelLinks, Field, Notice, PageHeader, Panel, Stat, Td, Th, inputCls} from '@/components/ui';
+import {BarRow, Chip, Empty, ExcelLinks, Field, Notice, PageHeader, Panel, Stat, Td, Th, btnPrimary, inputCls} from '@/components/ui';
 import {buildSeries, groupSum, sum, type Flat} from '@/lib/agg';
 import {requireUser} from '@/lib/auth';
 import {addDays, num, taka, today} from '@/lib/domain';
@@ -12,7 +13,7 @@ import {listOrders, listTxns} from '@/lib/ledger';
 import {ORDER_STATUSES, STATUS_LABEL} from '@/lib/order-meta';
 import {activeShops, activeStaff, allShops, finish, idParam, rangeFrom, type Query} from '@/lib/pages';
 
-type Sale = {key: string; ref: string; date: string; product: string; customer: string; quantity: number | null; courier: string; staff: string | null; status: string; counted: boolean;
+type Sale = {key: string; sub: string; consignment: string; phone: string; ref: string; date: string; product: string; customer: string; quantity: number | null; courier: string; staff: string | null; status: string; counted: boolean;
   amount: number; purchase: number; courierFee: number; other: number; commission: number; net: number; entryId: string | null; payment: string};
 const MANUAL = {label: 'সরাসরি বিক্রয়', color: '#0ea5e9', chip: 'bg-sky-50 text-sky-700 ring-sky-200'};
 const outcome = (s: string) => (s === 'manual' ? MANUAL : {label: STATUS_LABEL[s as 'pending'], ...STATUS_META[s as 'pending']});
@@ -24,9 +25,9 @@ export default async function Sales({searchParams}: {searchParams: Promise<Query
   const orders = await listOrders(filter);
   const direct = (await listTxns(user, filter, [])).filter(t => t.type === 'sale');
   const all: Sale[] = [
-    ...orders.map(o => ({key: o.id, ref: `#${o.order_no}`, date: o.date, product: o.product, customer: o.customer, quantity: o.quantity, courier: o.courier, staff: o.seller, status: o.status as string, counted: o.counted,
+    ...orders.map(o => ({key: o.id, sub: o.subcategory ?? '', consignment: o.consignment_id ?? '', phone: o.phone, ref: `#${o.order_no}`, date: o.date, product: o.product, customer: o.customer, quantity: o.quantity, courier: o.courier, staff: o.seller, status: o.status as string, counted: o.counted,
       amount: o.sale, purchase: o.purchase, courierFee: o.courier_fee, other: o.extra - o.courier_fee, commission: o.commission, net: o.counted ? o.net : 0, entryId: null, payment: ''})),
-    ...direct.map(t => ({key: t.key, ref: t.ref, date: t.date, product: t.description, customer: '', quantity: null, courier: '', staff: t.staff, status: 'manual', counted: true,
+    ...direct.map(t => ({key: t.key, sub: '', consignment: '', phone: '', ref: t.ref, date: t.date, product: t.description, customer: '', quantity: null, courier: '', staff: t.staff, status: 'manual', counted: true,
       amount: t.amount, purchase: 0, courierFee: 0, other: 0, commission: 0, net: t.amount, entryId: t.entryId, payment: t.payment})),
   ].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   const sales = all.filter(s => s.counted), todays = sales.filter(s => s.date === now);
@@ -34,7 +35,7 @@ export default async function Sales({searchParams}: {searchParams: Promise<Query
   const outcomes = [...ORDER_STATUSES, 'manual'].map(s => ({s, rows: all.filter(r => r.status === s)})).filter(o => o.rows.length);
   const picked = outcomes.some(o => o.s === q.outcome) ? q.outcome! : '';
   const key = search.toLowerCase();
-  const list = all.filter(s => (!picked || s.status === picked) && (!key || `${s.ref} ${s.product} ${s.customer} ${s.staff ?? ''}`.toLowerCase().includes(key)));
+  const list = all.filter(s => (!picked || s.status === picked) && (!key || `${s.ref} ${s.product} ${s.customer} ${s.phone} ${s.consignment} ${s.staff ?? ''}`.toLowerCase().includes(key)));
 
   const first = from || all.at(-1)?.date || now, last = to || (all[0]?.date > now ? all[0].date : now);
   const trend = buildSeries(sales.flatMap((s): Flat[] => [{date: s.date, type: 'sale', amount: s.amount}, {date: s.date, type: 'expense', amount: s.amount - s.net}]), first < addDays(last, -61) ? addDays(last, -61) : first, last, 'day');
@@ -45,7 +46,7 @@ export default async function Sales({searchParams}: {searchParams: Promise<Query
   async function remove(fd: FormData) { 'use server'; const u = await requireUser(['owner', 'admin']); await finish('/sales', async () => { await deleteEntry(u, String(fd.get('id'))); return 'বিক্রয় এন্ট্রি মুছে ফেলা হয়েছে'; }); }
 
   return <AppShell user={user}><div className="space-y-5">
-    <PageHeader title="বিক্রয় খাতা" subtitle="সব বিক্রয় ও তার ফলাফল একসাথে: ডেলিভারি, রিটার্ন, বাতিল, খরচ, কমিশন ও নেট লাভ" badge={`${num(sales.length)} বিক্রয়`} action={<ExcelLinks query={`from=${from}&to=${to}${from || to ? '' : '&scope=all'}`}/>}/>
+    <PageHeader title="বিক্রয় খাতা" subtitle="সব বিক্রয় ও তার ফলাফল একসাথে: ডেলিভারি, রিটার্ন, বাতিল, খরচ, কমিশন ও নেট লাভ" badge={`${num(sales.length)} বিক্রয়`} action={<><Link href="/transactions?new=1" className={btnPrimary}>➕ বিক্রয় এন্ট্রি (সব ঘরসহ)</Link><ExcelLinks query={`from=${from}&to=${to}${from || to ? '' : '&scope=all'}`}/></>}/>
     <Notice ok={q.ok} error={q.error}/>
     <RangeFilter path="/sales" {...{range, from, to, shop, staff, search}} shops={await allShops()} people={await activeStaff()}>
       <Field label="ফলাফল"><select name="outcome" defaultValue={picked} className={inputCls}><option value="">সব ফলাফল</option>{outcomes.map(o => <option key={o.s} value={o.s}>{outcome(o.s).label} ({o.rows.length})</option>)}</select></Field>
@@ -74,13 +75,13 @@ export default async function Sales({searchParams}: {searchParams: Promise<Query
     </div>
 
     <div className="grid items-start gap-4 xl:grid-cols-[340px_minmax(0,1fr)]">
-      <Panel title="🆕 সরাসরি বিক্রয় এন্ট্রি" subtitle="শুধু যে বিক্রয় অর্ডার খাতায় নেই। অর্ডারের বিক্রয় নিজে থেকেই এখানে আসে।"><EntryForm action={add} types={[['sale', 'বিক্রয়']]} shops={await activeShops()} people={await activeStaff()}/></Panel>
+      <Panel title="🆕 সরাসরি বিক্রয় এন্ট্রি" subtitle="শুধু যে বিক্রয় অর্ডার খাতায় নেই। কাস্টমার, ক্রয়মূল্য, কমিশনসহ লিখতে উপরের সবুজ বোতাম চাপুন।"><EntryForm action={add} types={[['sale', 'বিক্রয়']]} shops={await activeShops()} people={await activeStaff()}/></Panel>
       <div className="space-y-4">
         <Panel title="বিক্রয় লিস্ট (ফলাফল সহ)" subtitle={`${num(list.length)}টি এন্ট্রি${list.length > 500 ? ', প্রথম 500টি দেখাচ্ছে' : ''}`} bodyClass="!px-0">{!list.length ? <Empty text="এই ফিল্টারে কোনো বিক্রয় নেই"/> : <div className="scroll-hint max-h-[640px] overflow-auto"><table className="min-w-full">
           <thead className="sticky top-0 z-10 bg-slate-50"><tr><Th>তারিখ / #</Th><Th>পণ্য ও কাস্টমার</Th><Th>স্টাফ</Th><Th>বিক্রয়</Th><Th>ফলাফল</Th><Th>ক্রয়</Th><Th>কুরিয়ার</Th><Th>কমিশন</Th><Th>নেট</Th><Th/></tr></thead>
           <tbody className="divide-y divide-slate-100">{list.slice(0, 500).map(s => <tr key={s.key} className={s.counted ? 'hover:bg-emerald-50/40' : 'opacity-60'}>
             <Td><span className="text-xs font-semibold">{bnShortDate(s.date)}</span><span className="block font-mono text-[13px] text-slate-500">{s.ref}</span></Td>
-            <Td><span className="block max-w-[190px] truncate text-xs font-semibold">{s.product}</span><span className="block text-[13px] text-slate-600">{[s.customer, s.quantity && `${s.quantity} পিস`, s.courier, s.payment].filter(Boolean).join(' • ')}</span></Td>
+            <Td><span className="block max-w-[190px] truncate text-xs font-semibold">{s.product}</span><span className="block text-[13px] text-slate-600">{[s.customer, s.phone, s.quantity && `${s.quantity} পিস`, s.courier, s.payment].filter(Boolean).join(' • ')}</span>{(s.sub || s.consignment) && <span className="block text-[13px] text-slate-600">{[s.sub, s.consignment].filter(Boolean).join(' • ')}</span>}</Td>
             <Td className="text-xs">{s.staff ?? '—'}</Td><Td className="font-bold text-emerald-700">{taka(s.amount)}</Td><Td><Chip className={outcome(s.status).chip}>{outcome(s.status).label}</Chip></Td>
             <Td>{s.purchase ? taka(s.purchase) : '—'}</Td><Td>{s.courierFee ? taka(s.courierFee) : '—'}</Td><Td>{s.commission ? taka(s.commission) : '—'}</Td><Td className={`font-extrabold ${s.net < 0 ? 'text-rose-700' : 'text-emerald-700'}`}>{s.counted ? taka(s.net) : '—'}</Td>
             <Td>{s.entryId && canDeleteEntries(user) && <form action={remove}><input type="hidden" name="id" value={s.entryId}/><ConfirmButton message={`${s.ref} এন্ট্রিটি মুছবেন?`} className="text-[13px] font-semibold text-rose-500 hover:underline">মুছুন</ConfirmButton></form>}</Td></tr>)}</tbody>

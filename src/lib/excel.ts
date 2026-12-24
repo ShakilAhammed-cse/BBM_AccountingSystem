@@ -89,6 +89,7 @@ export type ReportInput = {
     productName: string; quantity: number; unitPrice: number; totalAmount: number; deliveryCharge: number;
     courier: string; courierFee: number; advancePaid: number; staffName: string | null; status: string;
     statusLabel: string; deliveredOn: string | null; note: string;
+    shop: string; subStore: string | null; consignmentId: string | null; purchase: number; extraExpense: number; otherCost: number; cod: number; commission: number; net: number;
   }[];
   sales: { entryDate: string; orderNo: string | null; customerName: string | null; productName: string | null; quantity: number | null; staffName: string | null; amount: number; outcome: string; costs: number; commission: number; net: number; paymentMethod: string; source: string }[];
   expenses: { entryDate: string; typeLabel: string; category: string; description: string; staffName: string | null; paymentMethod: string; amount: number; source: string }[];
@@ -186,9 +187,9 @@ export async function buildReportWorkbook(input: ReportInput): Promise<Uint8Arra
 
   /* ---------- শিট ৪: অর্ডার খাতা ---------- */
   const s4 = wb.addWorksheet("অর্ডার খাতা", { views: [{ state: "frozen", ySplit: 3 }] });
-  widths(s4, [12, 15, 18, 14, 20, 20, 8, 11, 12, 11, 14, 11, 11, 16, 11, 13, 24]);
-  title(s4, "অর্ডার খাতা", `মোট ${input.orders.length}টি অর্ডার — পূর্ণ ডিটেলস`, 17);
-  headers(s4, 3, ["তারিখ", "অর্ডার নং", "কাস্টমার", "ফোন", "ঠিকানা", "পণ্য", "পরিমাণ", "দর", "মোট টাকা", "ডেলিভারি", "কুরিয়ার", "কুরিয়ার ফি", "অগ্রিম", "স্টাফ", "স্ট্যাটাস", "ডেলিভারির তারিখ", "নোট"], GREEN);
+  widths(s4, [12, 15, 18, 14, 20, 20, 8, 11, 12, 11, 14, 11, 11, 16, 11, 13, 24, 16, 16, 18, 12, 12, 12, 12, 12, 12]);
+  title(s4, "অর্ডার খাতা", `মোট ${input.orders.length}টি অর্ডার — পূর্ণ ডিটেলস`, 26);
+  headers(s4, 3, ["তারিখ", "অর্ডার নং", "কাস্টমার", "ফোন", "ঠিকানা", "পণ্য", "পরিমাণ", "দর", "মোট টাকা", "ডেলিভারি", "কুরিয়ার", "কুরিয়ার ফি", "অগ্রিম", "স্টাফ", "স্ট্যাটাস", "ডেলিভারির তারিখ", "নোট", "দোকান", "সাব-স্টোর", "Consignment ID", "ক্রয়মূল্য", "অতিরিক্ত খরচ", "Other Cost", "COD", "কমিশন", "নেট লাভ"], GREEN);
   r = 4;
   for (const o of input.orders) {
     s4.getCell(r, 1).value = toDate(o.orderDate);
@@ -229,11 +230,13 @@ export async function buildReportWorkbook(input: ReportInput): Promise<Uint8Arra
     textCell(s4.getCell(r, 16), { center: true });
     s4.getCell(r, 17).value = o.note || "";
     textCell(s4.getCell(r, 17));
+    [o.shop, o.subStore, o.consignmentId].forEach((v, i) => { s4.getCell(r, 18 + i).value = v || "—"; textCell(s4.getCell(r, 18 + i)); });
+    [o.purchase, o.extraExpense, o.otherCost, o.cod, o.commission, o.net].forEach((v, i) => { s4.getCell(r, 21 + i).value = tk(v); money(s4.getCell(r, 21 + i), i < 3 || i === 4 || v < 0); });
     r++;
   }
   s4.getCell(r, 8).value = "মোট";
   textCell(s4.getCell(r, 8), { bold: true, fill: GREEN_LIGHT, color: GREEN });
-  [7, 9, 10, 12, 13].forEach((i) => {
+  [7, 9, 10, 12, 13, 21, 22, 23, 24, 25, 26].forEach((i) => {
     const col = s4.getColumn(i).letter;
     s4.getCell(r, i).value = { formula: `SUM(${col}3:${col}${r - 1})` };
     money(s4.getCell(r, i));

@@ -33,7 +33,8 @@ export async function GET(req: NextRequest) {
       orderDate: o.date, orderNo: `#${o.order_no}`, customerName: o.customer, customerPhone: o.phone, customerAddress: o.address, productName: o.product,
       quantity: o.quantity ?? 1, unitPrice: o.unit_price ?? o.sale - o.delivery_charge, totalAmount: o.sale, deliveryCharge: o.delivery_charge,
       courier: o.courier, courierFee: o.courier_fee, advancePaid: o.advance, staffName: o.seller, status: o.status, statusLabel: STATUS_LABEL[o.status],
-      deliveredOn: o.delivered_on, note: o.notes,
+      deliveredOn: o.delivered_on, note: o.notes, shop: o.shop, subStore: o.subcategory, consignmentId: o.consignment_id, purchase: o.purchase,
+      extraExpense: o.extra - o.courier_fee - o.other_cost, otherCost: o.other_cost, cod: o.cod, commission: o.commission, net: o.net,
     })),
     sales: [
       ...counted.map(o => ({entryDate: o.date, orderNo: `#${o.order_no}`, customerName: o.customer, productName: o.product, quantity: o.quantity ?? 1, staffName: o.seller, amount: o.sale,

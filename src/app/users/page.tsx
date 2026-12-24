@@ -1,12 +1,107 @@
-import AppShell from '@/components/AppShell';import {requireUser,hashPassword} from '@/lib/auth';import {sql} from '@/lib/db';import {audit} from '@/lib/audit';import {can,money,validDate} from '@/lib/domain';import {finish,idParam} from '@/lib/pages';import {redirect} from 'next/navigation';import {rateText} from '@/lib/order-meta';import {canManageRates,saveCommissionRate} from '@/lib/performance';
-export default async function Users({searchParams}:{searchParams:Promise<Record<string,string|undefined>>}){const user=await requireUser(['owner','admin']);if(user.role==='admin'&&!can(user,'manage_staff'))redirect('/dashboard');const rows=await sql`SELECT id,name,email,phone,role,active,permissions,created_at,commission_type,commission_rate,job_title,monthly_salary,joined_on::text joined_on FROM users ORDER BY created_at DESC`;const q=await searchParams;async function saveRate(fd:FormData){'use server';const u=await requireUser(['owner','admin']);try{await saveCommissionRate(u,fd)}catch(e){redirect('/users?error='+encodeURIComponent(e instanceof Error?e.message:'সংরক্ষণ ব্যর্থ'))}redirect('/users?rate=1')}async function saveDetails(fd:FormData){'use server';const u=await requireUser(['owner','admin']);if(!canManageRates(u))redirect('/dashboard');await finish('/users',async()=>{
-    const id=idParam(String(fd.get('id')));const [old]=await sql`SELECT id,role,job_title,monthly_salary,joined_on::text joined_on FROM users WHERE id=${id||null}`;
-    if(!old||(old.role==='owner'&&u.role!=='owner'))throw Error('স্টাফ পাওয়া যায়নি');
-    const joined=String(fd.get('joined_on')||''),raw=String(fd.get('monthly_salary')||'').trim();
-    // Pay is the owner's business only, as on the salary page.
-    const salary=u.role==='owner'?(raw?money(raw):0):Number(old.monthly_salary);
-    const [row]=await sql`UPDATE users SET job_title=${String(fd.get('job_title')||'').trim().slice(0,100)},joined_on=${joined?validDate(joined):null},monthly_salary=${salary} WHERE id=${id} RETURNING id,role,job_title,monthly_salary,joined_on::text joined_on`;
-    await audit(u.id,'update','user',id,old,row);return 'স্টাফের তথ্য আপডেট হয়েছে'})}
-async function create(fd:FormData){'use server';const u=await requireUser(['owner','admin']);if(u.role==='admin'&&!can(u,'manage_staff'))redirect('/dashboard');const name=String(fd.get('name')||'').trim(),email=String(fd.get('email')||'').trim().toLowerCase(),phone=String(fd.get('phone')||'').trim(),password=String(fd.get('password')||''),role=String(fd.get('role')||'staff');if(!name||!email.includes('@')||password.length<8)redirect('/users?error=invalid');if(role==='owner'&&u.role!=='owner')redirect('/users?error=unauthorized');const perms={edit_transactions:fd.get('edit_transactions')==='on',delete_transactions:fd.get('delete_transactions')==='on',manage_staff:fd.get('manage_staff')==='on',manage_fields:fd.get('manage_fields')==='on'};const r=await sql`INSERT INTO users(name,email,phone,password_hash,role,permissions) VALUES(${name},${email},${phone},${hashPassword(password)},${role},${sql.json(perms as never)}) RETURNING id,name,email,role`;await audit(u.id,'create','user',String(r[0].id),undefined,r[0]);redirect('/users?created=1')}async function toggle(fd:FormData){'use server';const u=await requireUser(['owner','admin']);if(u.role==='admin'&&!can(u,'manage_staff'))redirect('/dashboard');const id=String(fd.get('id'));const old=(await sql`SELECT id,name,email,role,active FROM users WHERE id=${id}`)[0];if(!old||old.role==='owner'&&u.role!=='owner'||id===u.id)redirect('/users');const r=await sql`UPDATE users SET active=NOT active WHERE id=${id} RETURNING id,name,email,role,active`;await audit(u.id,'toggle_active','user',id,old,r[0]);redirect('/users')}
-return <AppShell user={user}><div className="section-title"><h1>স্টাফ ও ইউজার ম্যানেজমেন্ট</h1></div>{q.ok&&<div className="notice">{q.ok}</div>}{q.rate&&<div className="notice">কমিশন রেট আপডেট হয়েছে।</div>}{q.error&&q.error!=='invalid'&&q.error!=='unauthorized'&&<div className="notice error">{q.error}</div>}<div className="card"><h2>নতুন অ্যাকাউন্ট</h2><form action={create}><div className="form-grid"><div className="field"><label>নাম</label><input name="name" required/></div><div className="field"><label>ইমেইল</label><input name="email" type="email" required/></div><div className="field"><label>মোবাইল</label><input name="phone"/></div><div className="field"><label>পাসওয়ার্ড</label><input name="password" type="password" minLength={8} required/></div><div className="field"><label>রোল</label><select name="role"><option value="staff">Staff</option><option value="admin">Admin</option>{user.role==='owner'&&<option value="owner">Owner</option>}</select></div><div className="field"><label>Admin Permissions</label><label><input type="checkbox" name="edit_transactions"/> Edit transactions</label><label><input type="checkbox" name="delete_transactions"/> Delete transactions</label><label><input type="checkbox" name="manage_staff"/> Manage staff</label><label><input type="checkbox" name="manage_fields"/> Manage fields</label></div></div><div className="spacer"/><button className="btn success">অ্যাকাউন্ট তৈরি</button></form></div><div className="spacer"/><div className="table-wrap"><table><thead><tr><th>নাম</th><th>ইমেইল</th><th>মোবাইল</th><th>রোল</th><th>কমিশন রেট</th><th>স্ট্যাটাস</th><th>অ্যাকশন</th></tr></thead><tbody>{rows.map((r:any)=><tr key={r.id}><td>{r.name}</td><td>{r.email}</td><td>{r.phone}</td><td>{r.role}</td><td>{canManageRates(user)?<form action={saveRate} className="rate-form"><input type="hidden" name="user_id" value={r.id}/><input name="commission_rate" defaultValue={String(Number(r.commission_rate)/100)} inputMode="decimal" aria-label="কমিশন রেট"/><select name="commission_type" defaultValue={r.commission_type}><option value="fixed">৳ / ডেলিভারি</option><option value="percent">% বিক্রয়</option></select><button className="btn secondary">সেভ</button></form>:rateText(r.commission_type,r.commission_rate)}</td><td><span className={`pill ${r.active?'green':'red'}`}>{r.active?'Active':'Inactive'}</span></td><td>{r.id!==user.id&&<form action={toggle}><input type="hidden" name="id" value={r.id}/><button className="btn secondary">{r.active?'Deactivate':'Activate'}</button></form>}</td></tr>)}</tbody></table></div>
-{canManageRates(user)&&<><div className="spacer"/><div className="card"><h2>স্টাফের পদ, বেতন ও যোগদান</h2><div className="grid gap-3 xl:grid-cols-2">{rows.filter((r:any)=>r.role!=='owner').map((r:any)=><form action={saveDetails} key={r.id} className="rounded-xl border border-slate-200 p-3"><input type="hidden" name="id" value={r.id}/><p className="mb-2 text-sm font-bold">{r.name}</p><div className="form-grid narrow"><div className="field"><label>পদ</label><input name="job_title" defaultValue={r.job_title}/></div><div className="field"><label>যোগদানের তারিখ</label><input type="date" name="joined_on" defaultValue={r.joined_on??''}/></div>{user.role==='owner'&&<div className="field"><label>মাসিক বেতন (৳)</label><input name="monthly_salary" inputMode="decimal" defaultValue={Number(r.monthly_salary)/100}/></div>}<div className="flex items-end"><button className="btn secondary">সেভ</button></div></div></form>)}</div></div></>}</AppShell>}
+import {redirect} from 'next/navigation';
+import AppShell from '@/components/AppShell';
+import {Chip, Field, Notice, PageHeader, Panel, Stat, btnPrimary, inputCls} from '@/components/ui';
+import {PopupButton, StayForm} from '@/components/Popup';
+import {audit} from '@/lib/audit';
+import {sum} from '@/lib/agg';
+import {hashPassword, requireUser} from '@/lib/auth';
+import {sql} from '@/lib/db';
+import {money, num, taka, validDate} from '@/lib/domain';
+import {bnDate} from '@/lib/format';
+import {rateText} from '@/lib/order-meta';
+import {attempt, idParam, type Query} from '@/lib/pages';
+import {canManageRates, saveCommissionRate} from '@/lib/performance';
+
+const PERMISSIONS = [['edit_transactions', 'অর্ডার এডিট'], ['delete_transactions', 'অর্ডার মোছা'], ['manage_staff', 'স্টাফ ও পাঠাও সেটিংস'], ['manage_fields', 'ফর্মের ঘর ও পণ্য']] as const;
+const ROLES: Record<string, string> = {owner: 'মালিক', admin: 'অ্যাডমিন', staff: 'স্টাফ'};
+const text = (fd: FormData, k: string) => String(fd.get(k) ?? '').trim();
+
+async function manager() {
+  const u = await requireUser(['owner', 'admin']);
+  if (!canManageRates(u)) redirect('/dashboard');
+  return u;
+}
+
+export default async function Users({searchParams}: {searchParams: Promise<Query>}) {
+  const user = await manager(), q = await searchParams, owner = user.role === 'owner';
+  const rows = await sql`SELECT id, name, email, phone, role, active, commission_type, commission_rate, job_title, monthly_salary, joined_on::text joined_on FROM users ORDER BY active DESC, (role = 'owner') DESC, name`;
+  const active = rows.filter((r: any) => r.active && r.role !== 'owner');
+
+  async function create(fd: FormData) {
+    'use server';
+    const u = await manager();
+    return attempt(async () => {
+      const name = text(fd, 'name'), email = text(fd, 'email').toLowerCase(), password = String(fd.get('password') ?? ''), role = text(fd, 'role') || 'staff';
+      if (!name) throw Error('নাম দিন');
+      if (!email.includes('@')) throw Error('সঠিক ইমেইল দিন');
+      if (password.length < 8) throw Error('পাসওয়ার্ড অন্তত ৮ অক্ষরের দিন');
+      if (!(role in ROLES) || (role === 'owner' && u.role !== 'owner')) throw Error('অনুমতি নেই');
+      if ((await sql`SELECT 1 FROM users WHERE lower(email) = ${email}`).length) throw Error('এই ইমেইলে আগে থেকেই অ্যাকাউন্ট আছে');
+      const permissions = Object.fromEntries(PERMISSIONS.map(([k]) => [k, fd.get(k) === 'on']));
+      const type = fd.get('commission_type') === 'percent' ? 'percent' : 'fixed', rate = money(text(fd, 'commission_rate') || '0'), joined = text(fd, 'joined_on');
+      if (type === 'percent' && rate > 10000) throw Error('শতকরা হার ১০০% এর বেশি হতে পারে না');
+      // Pay is the owner's business only, as on the salary page.
+      const salary = u.role === 'owner' ? money(text(fd, 'monthly_salary') || '0') : 0;
+      const [row] = await sql`INSERT INTO users(name, email, phone, password_hash, role, permissions, job_title, monthly_salary, joined_on, commission_type, commission_rate)
+        VALUES (${name}, ${email}, ${text(fd, 'phone')}, ${hashPassword(password)}, ${role}, ${sql.json(permissions)}, ${text(fd, 'job_title').slice(0, 100)}, ${salary}, ${joined ? validDate(joined) : null}, ${type}, ${rate})
+        RETURNING id, name, email, role, commission_type, commission_rate`;
+      await audit(u.id, 'create', 'user', String(row.id), undefined, row);
+      return {path: '/users', ok: `${name} যুক্ত হয়েছে`};
+    });
+  }
+  async function save(fd: FormData) {
+    'use server';
+    const u = await manager();
+    return attempt(async () => {
+      const id = idParam(text(fd, 'user_id')), [old] = await sql`SELECT id, name, phone, role, job_title, monthly_salary, joined_on::text joined_on FROM users WHERE id = ${id || null}`;
+      if (!old || (old.role === 'owner' && u.role !== 'owner')) throw Error('স্টাফ পাওয়া যায়নি');
+      const name = text(fd, 'name'), joined = text(fd, 'joined_on');
+      if (!name) throw Error('নাম দিন');
+      const salary = u.role === 'owner' ? money(text(fd, 'monthly_salary') || '0') : Number(old.monthly_salary), date = joined ? validDate(joined) : null;
+      await saveCommissionRate(u, fd);
+      const [row] = await sql`UPDATE users SET name = ${name}, phone = ${text(fd, 'phone')}, job_title = ${text(fd, 'job_title').slice(0, 100)}, joined_on = ${date}, monthly_salary = ${salary} WHERE id = ${id}
+        RETURNING id, name, phone, role, job_title, monthly_salary, joined_on::text joined_on`;
+      await audit(u.id, 'update', 'user', id, old, row);
+      return {path: '/users', ok: `${name}-এর তথ্য আপডেট হয়েছে`};
+    });
+  }
+  async function toggle(fd: FormData) {
+    'use server';
+    const u = await manager(), id = idParam(text(fd, 'id'));
+    const [old] = await sql`SELECT id, name, email, role, active FROM users WHERE id = ${id || null}`;
+    if (!old || (old.role === 'owner' && u.role !== 'owner') || id === u.id) redirect('/users');
+    const [row] = await sql`UPDATE users SET active = NOT active WHERE id = ${id} RETURNING id, name, email, role, active`;
+    await audit(u.id, 'toggle_active', 'user', id, old, row);
+    redirect('/users');
+  }
+
+  const details = (r: any = {}) => <>
+    <Field label="নাম *"><input name="name" required defaultValue={r.name} className={inputCls}/></Field>
+    <Field label="পদ"><input name="job_title" list="job-titles" defaultValue={r.job_title} placeholder="যেমন: কল এজেন্ট" className={inputCls}/></Field>
+    <Field label="মোবাইল"><input name="phone" type="tel" defaultValue={r.phone} className={inputCls}/></Field>
+    <Field label="যোগদানের তারিখ"><input name="joined_on" type="date" defaultValue={r.joined_on ?? ''} className={inputCls}/></Field>
+    {owner && <Field label="মাসিক বেতন (৳)"><input name="monthly_salary" inputMode="decimal" defaultValue={Number(r.monthly_salary ?? 0) / 100} className={inputCls}/></Field>}
+    <Field label="কমিশন"><span className="flex gap-2"><input name="commission_rate" inputMode="decimal" aria-label="কমিশন রেট" defaultValue={Number(r.commission_rate ?? 0) / 100} className={inputCls}/><select name="commission_type" aria-label="কমিশনের ধরন" defaultValue={r.commission_type ?? 'fixed'} className={inputCls}><option value="fixed">৳ / ডেলিভারি</option><option value="percent">% বিক্রয়</option></select></span></Field>
+  </>;
+
+  return <AppShell user={user}><div className="space-y-5">
+    <PageHeader title="স্টাফ তালিকা" subtitle="এখানে যোগ করা স্টাফ সাথে সাথে অর্ডার ফর্মের Selling Staff তালিকায় চলে আসে।" badge={`${num(rows.length)} অ্যাকাউন্ট`} action={
+      <PopupButton key={q.ok ?? ''} label="➕ নতুন স্টাফ" className={btnPrimary} title="🆕 নতুন স্টাফ যোগ" subtitle="ইমেইল ও পাসওয়ার্ড দিয়ে স্টাফ অ্যাপে লগইন করবেন"><StayForm action={create}>
+        <div className="grid gap-3 sm:grid-cols-2">{details()}
+          <Field label="ইমেইল *"><input name="email" type="email" required autoComplete="off" className={inputCls}/></Field>
+          <Field label="পাসওয়ার্ড * (অন্তত ৮ অক্ষর)"><input name="password" type="password" minLength={8} required autoComplete="new-password" className={inputCls}/></Field>
+          <Field label="রোল"><select name="role" className={inputCls}><option value="staff">স্টাফ</option><option value="admin">অ্যাডমিন</option>{owner && <option value="owner">মালিক</option>}</select></Field>
+          <fieldset className="text-sm"><legend className="mb-1 font-semibold text-slate-600">অ্যাডমিনের অনুমতি</legend>{PERMISSIONS.map(([k, l]) => <label key={k} className="flex items-center gap-2 py-0.5"><input type="checkbox" name={k} className="h-5 w-5"/>{l}</label>)}</fieldset></div>
+        <button className={`${btnPrimary} mt-4 min-h-12 w-full`}>➕ স্টাফ যোগ করুন</button></StayForm></PopupButton>}/>
+    <Notice ok={q.ok} error={q.error}/>
+    <datalist id="job-titles">{['কল এজেন্ট', 'সেলস এক্সিকিউটিভ', 'ডেলিভারি কোঅর্ডিনেটর', 'অ্যাকাউন্টস', 'ম্যানেজার'].map(j => <option key={j} value={j}/>)}</datalist>
+    <div className={`grid grid-cols-2 gap-3 ${owner ? 'lg:grid-cols-3' : ''}`}><Stat label="চালু স্টাফ" value={num(active.length)} sub={`মোট অ্যাকাউন্ট ${num(rows.length)}`} tone="blue" icon="👥"/>
+      {owner && <Stat label="মোট মাসিক বেতন" value={taka(sum(active, (r: any) => Number(r.monthly_salary)))} sub="চালু স্টাফদের" tone="red" icon="💰"/>}
+      <Stat label="কমিশন রেট বসানো" value={num(active.filter((r: any) => Number(r.commission_rate) > 0).length)} sub={`${num(active.length)} জনের মধ্যে`} tone="green" icon="🎖️"/></div>
+    <Panel title="সব স্টাফ" bodyClass="!px-0 !py-0"><div className="table-wrap scroll-hint !rounded-t-none !border-0"><table className="sheet"><thead><tr><th>নাম</th><th>পদ</th><th>মোবাইল</th>{owner && <th>মাসিক বেতন</th>}<th>কমিশন</th><th>যোগদান</th><th>স্ট্যাটাস</th><th>অ্যাকশন</th></tr></thead>
+      <tbody>{rows.map((r: any) => <tr key={r.id} className={r.active ? '' : 'opacity-70'}><td className="font-semibold">{r.name}<span className="block text-[13px] font-normal text-slate-600">{r.email}</span></td><td>{r.job_title || '—'}<span className="block text-[13px] text-slate-600">{ROLES[r.role]}</span></td><td>{r.phone || '—'}</td>{owner && <td>{taka(r.monthly_salary)}</td>}<td>{rateText(r.commission_type, r.commission_rate)}</td><td>{r.joined_on ? bnDate(r.joined_on) : '—'}</td>
+        <td><Chip className={r.active ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-rose-50 text-rose-700 ring-rose-200'}>{r.active ? 'চালু' : 'বন্ধ'}</Chip></td>
+        <td><div className="actions">{(r.role !== 'owner' || owner) && <PopupButton key={`${r.id}${q.ok ?? ''}`} label="✏️ Edit" className="btn secondary" title={`✏️ ${r.name}`} subtitle="কমিশনের নতুন রেট এরপর ডেলিভার্ড হওয়া অর্ডারে লাগবে"><StayForm action={save}><input type="hidden" name="user_id" value={r.id}/><div className="grid gap-3 sm:grid-cols-2">{details(r)}</div><button className={`${btnPrimary} mt-4 min-h-12 w-full`}>💾 পরিবর্তন সেভ করুন</button></StayForm></PopupButton>}
+          {r.id !== user.id && (r.role !== 'owner' || owner) && <form action={toggle}><input type="hidden" name="id" value={r.id}/><button className="btn secondary">{r.active ? 'বন্ধ করুন' : 'চালু করুন'}</button></form>}</div></td></tr>)}</tbody></table></div></Panel>
+  </div></AppShell>;
+}

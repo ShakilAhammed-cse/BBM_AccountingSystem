@@ -1,12 +1,13 @@
+import Link from 'next/link';
 import AppShell from '@/components/AppShell';
 import {DonutChart, GroupedBarChart, HBarChart, TrendLineChart} from '@/components/charts';
 import {CsvButton} from '@/components/controls';
 import {RangeFilter} from '@/components/ledger-ui';
-import {Empty, ExcelLinks, PageHeader, Panel, Stat, Td, Th} from '@/components/ui';
+import {Empty, ExcelLinks, Field, PageHeader, Panel, Stat, Td, Th, inputCls} from '@/components/ui';
 import {buildSeries, computeTotals, groupSum, listPeriods, previousRange, sum} from '@/lib/agg';
 import {requireUser} from '@/lib/auth';
-import {monthBounds, num, taka, today} from '@/lib/domain';
-import {PALETTE, TXN_TYPES, TYPE_META, bnDate, pct} from '@/lib/format';
+import {addDays, monthBounds, num, taka, today} from '@/lib/domain';
+import {PALETTE, TXN_TYPES, TYPE_META, bnDate, bnMonthLabel, pct} from '@/lib/format';
 import {listOrders, listTxns, type Order} from '@/lib/ledger';
 import {activeStaff, allShops, idParam, rangeFrom, type Query} from '@/lib/pages';
 
@@ -17,12 +18,14 @@ function change(now: number, before: number) {
   return `আগের তুলনায় ${p >= 0 ? '▲' : '▼'} ${pct(Math.abs(p))}`;
 }
 
+const isMonthRange = (from: string, to: string) => !!from && from.endsWith('-01') && to === addDays(monthBounds(from.slice(0, 7)).end, -1);
+
 export default async function Reports({searchParams}: {searchParams: Promise<Query>}) {
   const user = await requireUser(['owner', 'admin']), raw = await searchParams;
   // Links saved from the old report page use ?month=.
   const old = /^\d{4}-(0[1-9]|1[0-2])$/.test(raw.month || '') ? monthBounds(raw.month!) : null;
   const q: Query = old ? {...raw, from: old.start, to: listPeriods(old.start, old.end, 'day').at(-2)} : raw;
-  const {range, from, to} = rangeFrom(q, 'this_month'), shop = idParam(q.shop), staff = idParam(q.staff);
+  const {range, from, to} = rangeFrom(q, '6m'), shop = idParam(q.shop), staff = idParam(q.staff);
   const orders = await listOrders({from, to, shop, staff}), txns = await listTxns(user, {from, to, shop, staff}, orders);
   const t = computeTotals(txns), counted = orders.filter(o => o.counted);
   const first = from || txns.at(-1)?.date || today(), last = to || (txns[0]?.date > today() ? txns[0].date : today());
@@ -31,7 +34,8 @@ export default async function Reports({searchParams}: {searchParams: Promise<Que
   const prev = prevRange ? computeTotals(await listTxns(user, {from: prevRange.from, to: prevRange.to, shop, staff})) : null;
   const versus = (k: 'sale' | 'cost' | 'profit' | 'purchase') => (prev ? change(t[k], prev[k]) : undefined);
 
-  const group = listPeriods(first, last, 'day').length > 62 ? 'month' : 'day';
+  const group = q.group === 'day' || q.group === 'month' ? q.group : listPeriods(first, last, 'day').length > 62 ? 'month' : 'day';
+  const recent = [...listPeriods(addDays(`${today().slice(0, 7)}-01`, -340), today(), 'month')].reverse().map(p => p.slice(0, 7)), month = isMonthRange(from, to) ? from.slice(0, 7) : '';
   const series = buildSeries(txns, first, last, group), filled = series.filter(p => p.revenue || p.cost);
   const costs = groupSum(txns.filter(x => x.type !== 'sale' && x.type !== 'income'), x => x.category, x => x.amount);
   const by = (key: (o: Order) => string) => groupSum(orders, key, () => 1).map(g => {
@@ -48,7 +52,8 @@ export default async function Reports({searchParams}: {searchParams: Promise<Que
   return <AppShell user={user}><div className="space-y-5">
     <PageHeader title="রিপোর্ট" subtitle={`${bnDate(first)} থেকে ${bnDate(last)}${prevRange ? ` • তুলনা: ${bnDate(prevRange.from)} – ${bnDate(prevRange.to)}` : ''}`} badge={`${num(orders.length)} অর্ডার`}
       action={<><ExcelLinks query={`from=${from}&to=${to}${from || to ? '' : '&scope=all'}`} template/><CsvButton rows={csv} name={`report-${first}-${last}.csv`} className="btn secondary"/></>}/>
-    <RangeFilter path="/reports" {...{range, from, to, shop, staff}} shops={await allShops()} people={await activeStaff()}/>
+    <RangeFilter path="/reports" {...{range, from, to, shop, staff}} shops={await allShops()} people={await activeStaff()}><Field label="হিসাব দেখাবে"><select name="group" defaultValue={q.group === 'day' || q.group === 'month' ? q.group : ''} className={inputCls}><option value="">নিজে থেকে</option><option value="day">দিন অনুযায়ী</option><option value="month">মাস অনুযায়ী</option></select></Field></RangeFilter>
+    <nav aria-label="মাস বেছে নিন" className="flex gap-2 overflow-x-auto pb-1">{recent.map(m => <Link key={m} href={`/reports?month=${m}${shop ? `&shop=${shop}` : ''}${staff ? `&staff=${staff}` : ''}`} aria-current={m === month ? 'true' : undefined} className={`btn shrink-0 ${m === month ? '' : 'secondary'}`}>{bnMonthLabel(m)}</Link>)}</nav>
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <Stat label="মোট বিক্রয়" value={taka(t.sale)} sub={versus('sale')} tone="green" icon="📈"/>
       <Stat label="মোট ক্রয়" value={taka(t.purchase)} sub={versus('purchase')} tone="amber" icon="📦"/>
