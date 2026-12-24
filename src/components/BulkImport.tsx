@@ -13,7 +13,7 @@ export default function BulkImport({action, shop}: {action: (text: string, allow
     <div className="rounded-xl bg-slate-50 p-3 text-sm leading-relaxed text-slate-700">
       <p>এক্সেল থেকে হেডারসহ সারিগুলো কপি করে নিচে পেস্ট করুন। একবারে সর্বোচ্চ {IMPORT_LIMIT} সারি।</p>
       <p className="mt-1 break-words font-mono text-[13px]">{IMPORT_COLUMNS.join(', ')}</p>
-      <ul className="mt-1 list-disc pl-5"><li>sellingPrice ও purchasePrice পুরো অর্ডারের মোট।</li><li>দোকান, সাব-স্টোর ও স্টাফের নাম অ্যাপের নামের সাথে মিলতে হবে।</li><li>status: pending, confirmed, shipped, delivered, cancelled, returned। খালি থাকলে confirmed।</li><li>একটা সারিতেও ভুল থাকলে কোনো সারিই সেভ হবে না।</li></ul>
+      <ul className="mt-1 list-disc pl-5"><li>sellingPrice ও purchasePrice পুরো অর্ডারের মোট।</li><li>দোকান, সাব-দোকান ও স্টাফের নাম অ্যাপের নামের সাথে মিলতে হবে।</li><li>status: pending, confirmed, shipped, delivered, cancelled, returned। খালি থাকলে confirmed।</li><li>একটা সারিতেও ভুল থাকলে কোনো সারিই সেভ হবে না।</li></ul>
     </div>
     <CsvButton rows={sample} name="order-import-sample.csv" className="btn secondary"/>
     <label className="block"><span className="mb-1 block text-sm font-semibold text-slate-700">অর্ডারের সারি</span><textarea value={text} onChange={e => setText(e.target.value)} className={`${inputCls} h-56 font-mono`}/></label>

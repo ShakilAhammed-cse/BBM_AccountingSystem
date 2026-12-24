@@ -42,7 +42,7 @@ export default async function Sales({searchParams}: {searchParams: Promise<Query
   const months = buildSeries(sales.map((s): Flat => ({date: s.date, type: 'sale', amount: s.amount})), first < addDays(last, -365) ? addDays(last, -365) : first, last, 'month');
   const couriers = groupSum(sales.filter(s => s.courier), s => s.courier, s => s.amount);
 
-  async function add(fd: FormData) { 'use server'; const u = await requireUser(['owner', 'admin']); fd.set('type', 'sale'); await finish('/sales', async () => `বিক্রয় এন্ট্রি যুক্ত হয়েছে: ${taka(await createEntry(u, fd))}`); }
+  async function add(fd: FormData) { 'use server'; const u = await requireUser(['owner', 'admin']); fd.set('type', 'sale'); await finish('/sales', async () => `বিক্রয় এন্ট্রি যুক্ত হয়েছে: ${taka((await createEntry(u, fd)).amount)}`); }
   async function remove(fd: FormData) { 'use server'; const u = await requireUser(['owner', 'admin']); await finish('/sales', async () => { await deleteEntry(u, String(fd.get('id'))); return 'বিক্রয় এন্ট্রি মুছে ফেলা হয়েছে'; }); }
 
   return <AppShell user={user}><div className="space-y-5">

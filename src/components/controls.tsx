@@ -8,8 +8,8 @@ export function FilterForm({children, className}: {children: ReactNode; classNam
 }
 
 /** Submit button that asks first. */
-export function ConfirmButton({children, message, className}: {children: ReactNode; message: string; className?: string}) {
-  return <button className={className} onClick={e => { if (!window.confirm(message)) e.preventDefault(); }}>{children}</button>;
+export function ConfirmButton({children, message, className, formAction}: {children: ReactNode; message: string; className?: string; formAction?: (fd: FormData) => Promise<void>}) {
+  return <button className={className} formAction={formAction} formNoValidate={!!formAction} onClick={e => { if (!window.confirm(message)) e.preventDefault(); }}>{children}</button>;
 }
 
 export function CsvButton({rows, name, className}: {rows: (string | number)[][]; name: string; className?: string}) {

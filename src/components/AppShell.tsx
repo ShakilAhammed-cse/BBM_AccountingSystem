@@ -1,5 +1,6 @@
 import {redirect} from 'next/navigation';
 import {Brand, MobileNav, SidebarNav, type NavItem} from '@/components/Sidebar';
+import RefreshButton from '@/components/RefreshButton';
 import {destroySession} from '@/lib/auth';
 import {can, type User} from '@/lib/domain';
 import {BRAND} from '@/lib/format';
@@ -22,7 +23,7 @@ function navFor(user: User): NavItem[] {
     {href: '/ledger', label: 'মূল খাতা (সব)', icon: '💳', desc: 'আয়-ব্যয় একসাথে', show: manager},
     {href: '/users', label: 'স্টাফ তালিকা', icon: '👥', desc: 'নতুন স্টাফ, বেতন ও কমিশন', show: can(user, 'manage_staff')},
     {href: '/shops', label: 'দোকান', icon: '🏬', desc: 'দোকান ও দায়িত্বে থাকা স্টাফ', show: can(user, 'manage_staff')},
-    {href: '/pathao', label: 'পাঠাও সেটিংস', icon: '🛵', desc: 'স্টোর, সাব-ক্যাটাগরি, সংযোগ', show: can(user, 'manage_staff')},
+    {href: '/pathao', label: 'পাঠাও সেটিংস', icon: '🛵', desc: 'স্টোর, সাব-দোকান, সংযোগ', show: can(user, 'manage_staff')},
     {href: '/settings', label: 'সেটিংস', icon: '⚙️', desc: 'ফর্মের ঘর ও পণ্য', show: can(user, 'manage_fields')},
     {href: '/audit', label: 'অডিট', icon: '🔍', desc: 'কে কখন কী বদলেছে', show: owner},
     {href: '/profile', label: 'পাসওয়ার্ড', icon: '🔑', desc: 'নিজের পাসওয়ার্ড বদল'},
@@ -45,6 +46,7 @@ export default function AppShell({user, children}: {user: User; children: React.
   return <div className="flex min-h-screen">
     <aside className="sticky top-0 hidden h-screen w-[290px] shrink-0 flex-col gap-4 bg-gradient-to-b from-emerald-800 via-emerald-700 to-teal-800 p-4 lg:flex">
       <div className="px-1 pt-2"><Brand /></div>
+      <RefreshButton className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-white/15 text-base font-bold text-white ring-1 ring-white/25 hover:bg-white/25"/>
       <div className="min-h-0 flex-1 overflow-y-auto"><SidebarNav items={items} /></div>
       {account}
     </aside>

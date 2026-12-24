@@ -17,7 +17,7 @@ export default async function Ledger({searchParams}: {searchParams: Promise<Quer
   const all = await listTxns(user, {from, to, shop, staff}), t = computeTotals(all);
   const list = all.filter(x => (!type || x.type === type) && (!key || `${x.ref} ${x.category} ${x.description} ${x.staff ?? ''}`.toLowerCase().includes(key)));
 
-  async function add(fd: FormData) { 'use server'; const u = await requireUser(['owner', 'admin']); await finish('/ledger', async () => `এন্ট্রি খাতায় যুক্ত হয়েছে: ${taka(await createEntry(u, fd))}`); }
+  async function add(fd: FormData) { 'use server'; const u = await requireUser(['owner', 'admin']); await finish('/ledger', async () => `এন্ট্রি খাতায় যুক্ত হয়েছে: ${taka((await createEntry(u, fd)).amount)}`); }
   async function remove(fd: FormData) { 'use server'; const u = await requireUser(['owner', 'admin']); await finish('/ledger', async () => { await deleteEntry(u, String(fd.get('id'))); return 'এন্ট্রি মুছে ফেলা হয়েছে'; }); }
 
   return <AppShell user={user}><div className="space-y-5">

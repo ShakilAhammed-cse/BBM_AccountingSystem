@@ -23,7 +23,7 @@ export default function OrderDetail({o, canEdit, editHref}: {o: Order; canEdit: 
       {booked && <div className="mt-3 flex flex-wrap items-center justify-center gap-2"><Chip className={TONE_CHIP[eventMeta(o.parcel_status ?? '').tone ?? 'normal']}>{eventMeta(o.parcel_status ?? '').label}</Chip><Link href={`/transactions/${o.id}`} className="btn secondary">🚚 পাঠাও ট্র্যাকিং ও কাস্টমার লিংক</Link></div>}
     </div>
     <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
-      <dl className="space-y-1.5">{[['দোকান / সাব-স্টোর', [o.shop, o.subcategory].filter(Boolean).join(' › ')], ['কাস্টমার', o.customer], ['মোবাইল', o.phone], ['ঠিকানা', o.address], ['পণ্য', `${o.product}${(o.quantity ?? 1) > 1 ? ` × ${num(o.quantity)}` : ''}`]].map(([l, v]) => row(l!, v || '—'))}</dl>
+      <dl className="space-y-1.5">{[['দোকান / সাব-দোকান', [o.shop, o.subcategory].filter(Boolean).join(' › ')], ['কাস্টমার', o.customer], ['মোবাইল', o.phone], ['ঠিকানা', o.address], ['পণ্য', `${o.product}${(o.quantity ?? 1) > 1 ? ` × ${num(o.quantity)}` : ''}`]].map(([l, v]) => row(l!, v || '—'))}</dl>
       <dl className="space-y-1.5">{[['Selling Staff', o.seller], ['কুরিয়ার', o.courier], ['Consignment ID', o.consignment_id], ['অগ্রিম', taka(o.advance)], ['COD Amount', taka(o.cod)], ['নোট', o.notes]].map(([l, v]) => row(l!, v || '—'))}</dl>
     </div>
     <div className="rounded-xl border border-slate-200 p-3 text-sm"><p className="mb-1.5 font-bold text-slate-700">Net Profit হিসাব</p>

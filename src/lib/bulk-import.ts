@@ -21,7 +21,7 @@ export async function importOrders(user: User, text: string, allowRepeats: boole
   const ready = rows.map(r => {
     const shop = byName(shops, r.shop), sub = r.subStore && shop ? byName(subs.filter(s => s.shop_id === shop.id), r.subStore) : undefined, staff = r.staff ? byName(people, r.staff) : undefined;
     if (!shop) fail(r.line, `চালু দোকানের তালিকায় নেই: ${r.shop}`);
-    else if (r.subStore && !sub) fail(r.line, `${shop.name}-এ এই সাব-স্টোর নেই: ${r.subStore}`);
+    else if (r.subStore && !sub) fail(r.line, `${shop.name}-এ এই সাব-দোকান নেই: ${r.subStore}`);
     if (r.staff && !staff) fail(r.line, `স্টাফ পাওয়া যায়নি: ${r.staff}`);
     if (r.commission != null && !canManageRates(user)) fail(r.line, 'কমিশন বসানোর অনুমতি নেই');
     if (r.commission && !r.staff) fail(r.line, 'কমিশন দিতে হলে স্টাফের নাম দিন');

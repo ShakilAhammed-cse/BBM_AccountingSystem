@@ -1,14 +1,15 @@
 import AppShell from '@/components/AppShell';
 import {DonutChart, GroupedBarChart, HBarChart, TrendLineChart} from '@/components/charts';
+import {PopupButton} from '@/components/Popup';
 import {EntryForm, RangeFilter, TxnTable} from '@/components/ledger-ui';
-import {BarRow, ExcelLinks, Field, Notice, PageHeader, Panel, Stat, inputCls} from '@/components/ui';
+import {BarRow, ExcelLinks, Field, Notice, PageHeader, Panel, Stat, btnPrimary, inputCls} from '@/components/ui';
 import {buildSeries, computeTotals, groupSum, listPeriods, sum} from '@/lib/agg';
 import {requireUser} from '@/lib/auth';
 import {addDays, num, taka, today} from '@/lib/domain';
 import {canDeleteEntries, createEntry, deleteEntry} from '@/lib/entries';
 import {COST_TYPES, PALETTE, TYPE_META, pct, type TxnType} from '@/lib/format';
 import {listTxns} from '@/lib/ledger';
-import {activeShops, activeStaff, allShops, finish, idParam, rangeFrom, type Query} from '@/lib/pages';
+import {activeShops, activeStaff, allShops, attempt, finish, idParam, rangeFrom, type Query} from '@/lib/pages';
 
 export default async function Expenses({searchParams}: {searchParams: Promise<Query>}) {
   const user = await requireUser(['owner', 'admin']), q = await searchParams, now = today();
@@ -21,13 +22,15 @@ export default async function Expenses({searchParams}: {searchParams: Promise<Qu
   const days = buildSeries(all, first < addDays(last, -61) ? addDays(last, -61) : first, last, 'day'), months = buildSeries(all, first < addDays(last, -365) ? addDays(last, -365) : first, last, 'month');
   const categories = groupSum(all, x => x.category, x => x.amount).map((c, i) => ({...c, color: PALETTE[i % PALETTE.length]}));
 
-  async function add(fd: FormData) { 'use server'; const u = await requireUser(['owner', 'admin']); await finish('/expenses', async () => `খরচ এন্ট্রি যুক্ত হয়েছে: ${taka(await createEntry(u, fd))}`); }
+  async function add(fd: FormData) { 'use server'; const u = await requireUser(['owner', 'admin']); return attempt(async () => { const e = await createEntry(u, fd); return {path: '/expenses', ok: `খরচ এন্ট্রি ${e.ref} যুক্ত হয়েছে: ${taka(e.amount)}`}; }); }
   async function remove(fd: FormData) { 'use server'; const u = await requireUser(['owner', 'admin']); await finish('/expenses', async () => { await deleteEntry(u, String(fd.get('id'))); return 'খরচ এন্ট্রি মুছে ফেলা হয়েছে'; }); }
   const types: [string, string][] = [['expense', 'অতিরিক্ত খরচ'], ['purchase', 'পণ্য ক্রয় (স্টক)']];
   if (user.role === 'owner') types.push(['unaccounted', 'হিসাব-বহির্ভূত খরচ']);
 
   return <AppShell user={user}><div className="space-y-5">
-    <PageHeader title="খরচ খাতা" subtitle="ক্রয়, কুরিয়ার, কমিশন, বেতন ও অফিসের সব খরচ এক জায়গায়" badge={`${num(all.length)} এন্ট্রি`} action={<ExcelLinks query={`from=${from}&to=${to}${from || to ? '' : '&scope=all'}`}/>}/>
+    <PageHeader title="খরচ খাতা" subtitle="ক্রয়, কুরিয়ার, কমিশন, বেতন ও অফিসের সব খরচ এক জায়গায়" badge={`${num(all.length)} এন্ট্রি`} action={<>
+      <PopupButton key={q.ok ?? ''} label="➕ নতুন খরচ এন্ট্রি" className={btnPrimary} title="🆕 নতুন খরচ এন্ট্রি" subtitle="অর্ডারের ক্রয়মূল্য, কমিশন ও বেতন নিজে থেকেই আসে, এখানে আবার লিখবেন না"><EntryForm popup action={add} types={types} shops={await activeShops()} people={await activeStaff()}/></PopupButton>
+      <ExcelLinks query={`from=${from}&to=${to}${from || to ? '' : '&scope=all'}`}/></>}/>
     <Notice ok={q.ok} error={q.error}/>
     <RangeFilter path="/expenses" {...{range, from, to, shop, staff, search}} shops={await allShops()} people={await activeStaff()}>
       <Field label="ধরন"><select name="type" defaultValue={type} className={inputCls}><option value="">সব ধরন</option>{COST_TYPES.map(c => <option key={c} value={c}>{TYPE_META[c].label} ({taka(t[c])})</option>)}</select></Field>
@@ -46,7 +49,6 @@ export default async function Expenses({searchParams}: {searchParams: Promise<Qu
     </div>
     <div className="grid items-start gap-4 xl:grid-cols-[340px_minmax(0,1fr)]">
       <div className="space-y-4">
-        <Panel title="🆕 নতুন খরচ এন্ট্রি" subtitle="অর্ডারের ক্রয়মূল্য, কমিশন ও বেতন নিজে থেকেই আসে, এখানে আবার লিখবেন না"><EntryForm action={add} types={types} shops={await activeShops()} people={await activeStaff()}/></Panel>
         <Panel title="🧑‍💼 স্টাফ অনুযায়ী বেতন ও কমিশন"><HBarChart color="#dc2626" data={groupSum(all.filter(x => x.type === 'salary' || x.type === 'commission'), x => x.staff, x => x.amount).map(s => ({name: s.name, value: s.amount}))}/></Panel>
       </div>
       <div className="space-y-4">

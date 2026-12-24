@@ -30,7 +30,7 @@ export async function createEntry(user: User, fd: FormData) {
     VALUES (${validDate(text('date'))}, ${title}, ${amount}, ${kind}, ${type}, ${text('category')}, ${text('payment_method')}, ${staff}, ${shop}, ${user.id})
     RETURNING *`;
   await audit(user.id, 'create', type === 'expense' ? 'expense' : `ledger_${type}`, String(row.id), undefined, row);
-  return amount;
+  return {amount, ref: `E${row.entry_no}`};
 }
 
 export const canDeleteEntries = (user: User) => can(user, 'delete_transactions');

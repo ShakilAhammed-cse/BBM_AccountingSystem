@@ -42,7 +42,7 @@ export async function bookingDraft(id: string) {
   if (!phone) problems.push('১১ সংখ্যার সঠিক মোবাইল নম্বর দিন');
   if (address.length < 10 || address.length > 220) problems.push('পুরো ঠিকানা দিন (১০ থেকে ২২০ অক্ষর)');
   if (!pathaoAccounts().includes(t.account)) problems.push(t.account ? `${t.account} অ্যাকাউন্টের পাঠাও Key বসানো হয়নি` : `"${t.shop || 'দোকান'}" কোন পাঠাও অ্যাকাউন্টের, ঠিক করা নেই`);
-  if (!t.store_id && t.pick_store) problems.push('কোন সাব-স্টোর থেকে যাবে তা অর্ডারে বেছে দিন (Edit চাপুন)');
+  if (!t.store_id && t.pick_store) problems.push('কোন সাব-দোকান থেকে যাবে তা অর্ডারে বেছে দিন (Edit চাপুন)');
   else if (!t.store_id) problems.push(`"${t.subcategory || t.shop || 'দোকান'}"-এর পাঠাও Store ID বসানো নেই`);
   return {
     problems, order: t, status, account: String(t.account), storeId: Number(t.store_id) || 0, phone, address, customer,

@@ -60,7 +60,7 @@ function deliveryDate(fd:FormData,user:User,fallback:string){
 /** Pickup sub-category (must belong to the shop) and parcel weight. */
 async function pickup(fd:FormData,shop:string){
   const id=str(fd,'subcategory_id'),kg=digits(str(fd,'weight'));
-  if(id&&!(await sql`SELECT 1 FROM shop_subcategories WHERE id::text=${id} AND shop_id=${shop}`).length)throw Error('সাব-ক্যাটাগরি এই দোকানের নয়');
+  if(id&&!(await sql`SELECT 1 FROM shop_subcategories WHERE id::text=${id} AND shop_id=${shop}`).length)throw Error('সাব-দোকান এই দোকানের নয়');
   if(kg&&(!/^\d{1,2}(\.\d{1,3})?$/.test(kg)||Number(kg)<0.5||Number(kg)>10))throw Error('ওজন ০.৫ থেকে ১০ কেজির মধ্যে দিন');
   return {subcategory_id:id||null,weight_grams:kg?Math.round(Number(kg)*1000):null};
 }

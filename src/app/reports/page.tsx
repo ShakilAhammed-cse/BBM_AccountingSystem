@@ -9,7 +9,7 @@ import {requireUser} from '@/lib/auth';
 import {addDays, monthBounds, num, taka, today} from '@/lib/domain';
 import {PALETTE, TXN_TYPES, TYPE_META, bnDate, bnMonthLabel, pct} from '@/lib/format';
 import {listOrders, listTxns, type Order} from '@/lib/ledger';
-import {activeStaff, allShops, idParam, rangeFrom, type Query} from '@/lib/pages';
+import {activeStaff, allShops, allSubShops, idParam, rangeFrom, type Query} from '@/lib/pages';
 
 /** "+12.5%" against the previous period, or a dash when there was nothing then. */
 function change(now: number, before: number) {
@@ -26,12 +26,14 @@ export default async function Reports({searchParams}: {searchParams: Promise<Que
   const old = /^\d{4}-(0[1-9]|1[0-2])$/.test(raw.month || '') ? monthBounds(raw.month!) : null;
   const q: Query = old ? {...raw, from: old.start, to: listPeriods(old.start, old.end, 'day').at(-2)} : raw;
   const {range, from, to} = rangeFrom(q, '6m'), shop = idParam(q.shop), staff = idParam(q.staff);
-  const orders = await listOrders({from, to, shop, staff}), txns = await listTxns(user, {from, to, shop, staff}, orders);
+  // A sub-shop left over from another shop's filter is ignored.
+  const subs = await allSubShops(shop), sub = subs.find(s => s.id === q.sub)?.id ?? '';
+  const orders = await listOrders({from, to, shop, sub, staff}), txns = await listTxns(user, {from, to, shop, sub, staff}, orders);
   const t = computeTotals(txns), counted = orders.filter(o => o.counted);
   const first = from || txns.at(-1)?.date || today(), last = to || (txns[0]?.date > today() ? txns[0].date : today());
 
   const prevRange = from && to ? previousRange(from, to) : null;
-  const prev = prevRange ? computeTotals(await listTxns(user, {from: prevRange.from, to: prevRange.to, shop, staff})) : null;
+  const prev = prevRange ? computeTotals(await listTxns(user, {from: prevRange.from, to: prevRange.to, shop, sub, staff})) : null;
   const versus = (k: 'sale' | 'cost' | 'profit' | 'purchase') => (prev ? change(t[k], prev[k]) : undefined);
 
   const group = q.group === 'day' || q.group === 'month' ? q.group : listPeriods(first, last, 'day').length > 62 ? 'month' : 'day';
@@ -42,7 +44,7 @@ export default async function Reports({searchParams}: {searchParams: Promise<Que
     const all = orders.filter(o => key(o) === g.name), ok = all.filter(o => o.counted);
     return {name: g.name, orders: all.length, delivered: all.filter(o => o.status === 'delivered').length, sale: sum(ok, o => o.sale), commission: sum(ok, o => o.commission), net: sum(ok, o => o.net)};
   }).sort((a, b) => b.sale - a.sale);
-  const shops = by(o => o.shop), sellers = by(o => o.seller ?? 'নির্ধারিত নয়');
+  const shops = by(o => o.shop), subShops = by(o => `${o.shop} → ${o.subcategory ?? 'সাব-দোকান দেওয়া নেই'}`), sellers = by(o => o.seller ?? 'নির্ধারিত নয়');
   const csv = [['সময়', 'বিক্রয়', 'অন্য আয়', 'ক্রয়', 'খরচ', 'কমিশন', 'বেতন', 'মোট ব্যয়', 'লাভ'], ...series.map(p => [p.period, ...[p.sale, p.income, p.purchase, p.expense, p.commission, p.salary, p.cost, p.profit].map(v => v / 100)])];
 
   const breakdown = (title: string, rows: ReturnType<typeof by>) => <Panel title={title} subtitle="বিক্রয় ও লাভে পেন্ডিং, রিটার্ন, বাতিল বাদ" bodyClass="!px-0">{!rows.length ? <Empty text="এই সময়ে কোনো অর্ডার নেই"/> : <div className="overflow-x-auto"><table className="min-w-full">
@@ -52,8 +54,9 @@ export default async function Reports({searchParams}: {searchParams: Promise<Que
   return <AppShell user={user}><div className="space-y-5">
     <PageHeader title="রিপোর্ট" subtitle={`${bnDate(first)} থেকে ${bnDate(last)}${prevRange ? ` • তুলনা: ${bnDate(prevRange.from)} – ${bnDate(prevRange.to)}` : ''}`} badge={`${num(orders.length)} অর্ডার`}
       action={<><ExcelLinks query={`from=${from}&to=${to}${from || to ? '' : '&scope=all'}`} template/><CsvButton rows={csv} name={`report-${first}-${last}.csv`} className="btn secondary"/></>}/>
-    <RangeFilter path="/reports" {...{range, from, to, shop, staff}} shops={await allShops()} people={await activeStaff()}><Field label="হিসাব দেখাবে"><select name="group" defaultValue={q.group === 'day' || q.group === 'month' ? q.group : ''} className={inputCls}><option value="">নিজে থেকে</option><option value="day">দিন অনুযায়ী</option><option value="month">মাস অনুযায়ী</option></select></Field></RangeFilter>
-    <nav aria-label="মাস বেছে নিন" className="flex gap-2 overflow-x-auto pb-1">{recent.map(m => <Link key={m} href={`/reports?month=${m}${shop ? `&shop=${shop}` : ''}${staff ? `&staff=${staff}` : ''}`} aria-current={m === month ? 'true' : undefined} className={`btn shrink-0 ${m === month ? '' : 'secondary'}`}>{bnMonthLabel(m)}</Link>)}</nav>
+    <RangeFilter path="/reports" {...{range, from, to, shop, sub, subs, staff}} shops={await allShops()} people={await activeStaff()}><Field label="হিসাব দেখাবে"><select name="group" defaultValue={q.group === 'day' || q.group === 'month' ? q.group : ''} className={inputCls}><option value="">নিজে থেকে</option><option value="day">দিন অনুযায়ী</option><option value="month">মাস অনুযায়ী</option></select></Field></RangeFilter>
+    {sub && <p className="rounded-xl bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-900 ring-1 ring-amber-200">এখানে শুধু এই সাব-দোকানের অর্ডারের হিসাব। খরচ খাতায় লেখা খরচ ও বেতন সাব-দোকান অনুযায়ী ভাগ করা থাকে না, তাই এখানে ধরা হয়নি।</p>}
+    <nav aria-label="মাস বেছে নিন" className="flex gap-2 overflow-x-auto pb-1">{recent.map(m => <Link key={m} href={`/reports?month=${m}${shop ? `&shop=${shop}` : ''}${sub ? `&sub=${sub}` : ''}${staff ? `&staff=${staff}` : ''}`} aria-current={m === month ? 'true' : undefined} className={`btn shrink-0 ${m === month ? '' : 'secondary'}`}>{bnMonthLabel(m)}</Link>)}</nav>
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <Stat label="মোট বিক্রয়" value={taka(t.sale)} sub={versus('sale')} tone="green" icon="📈"/>
       <Stat label="মোট ক্রয়" value={taka(t.purchase)} sub={versus('purchase')} tone="amber" icon="📦"/>
@@ -73,7 +76,7 @@ export default async function Reports({searchParams}: {searchParams: Promise<Que
       <Panel title="স্টাফ অনুযায়ী বিক্রয়"><HBarChart data={sellers.map(s => ({name: s.name, value: s.sale}))}/></Panel>
       <Panel title="টপ প্রোডাক্ট"><HBarChart color="#6366f1" data={groupSum(counted, o => o.product, o => o.sale).slice(0, 8).map(p => ({name: p.name, value: p.amount}))}/></Panel>
     </div>
-    <div className="grid gap-4 xl:grid-cols-2">{breakdown('দোকানভিত্তিক রিপোর্ট', shops)}{breakdown('স্টাফভিত্তিক রিপোর্ট', sellers)}</div>
+    <div className="grid gap-4 xl:grid-cols-2">{breakdown('দোকানভিত্তিক রিপোর্ট', shops)}{breakdown('সাব-দোকানভিত্তিক রিপোর্ট', subShops)}{breakdown('স্টাফভিত্তিক রিপোর্ট', sellers)}</div>
     <Panel title={group === 'day' ? 'দৈনিক হিসাব' : 'মাসিক হিসাব'} subtitle="যে দিন বা মাসে লেনদেন আছে" bodyClass="!px-0">{!filled.length ? <Empty text="এই সময়ে কোনো হিসাব নেই"/> : <div className="scroll-hint max-h-[600px] overflow-auto"><table className="min-w-full">
       <thead className="sticky top-0 z-10 bg-slate-50"><tr><Th>সময়</Th>{TXN_TYPES.map(k => <Th key={k}>{TYPE_META[k].label}</Th>)}<Th>মোট ব্যয়</Th><Th>লাভ</Th></tr></thead>
       <tbody className="divide-y divide-slate-100">{[...filled].reverse().map(p => <tr key={p.period}><Td className="font-semibold">{p.label}</Td>{TXN_TYPES.map(k => <Td key={k}>{p[k] ? taka(p[k]) : '—'}</Td>)}<Td className="text-rose-600">{taka(p.cost)}</Td><Td className={`font-bold ${p.profit < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>{taka(p.profit)}</Td></tr>)}</tbody>

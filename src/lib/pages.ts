@@ -43,4 +43,6 @@ export async function finish(path: string, work: () => Promise<string>): Promise
 
 export const activeShops = async () => (await sql`SELECT id, name FROM shops WHERE active = true ORDER BY name`) as unknown as {id: string; name: string}[];
 export const allShops = async () => (await sql`SELECT id, name FROM shops ORDER BY active DESC, name`) as unknown as {id: string; name: string}[];
+/** Every sub-shop with its shop; `shop` limits the list to one shop. */
+export const allSubShops = async (shop = '') => (await sql`SELECT c.id, c.name, s.name shop FROM shop_subcategories c JOIN shops s ON s.id = c.shop_id ${shop ? sql`WHERE s.id = ${shop}` : sql``} ORDER BY s.name, c.name`) as unknown as {id: string; name: string; shop: string}[];
 export const activeStaff = async () => (await sql`SELECT id, name FROM users WHERE active = true ORDER BY (role = 'owner'), name`) as unknown as {id: string; name: string}[];

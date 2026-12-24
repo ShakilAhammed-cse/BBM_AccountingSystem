@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import {usePathname} from 'next/navigation';
 import {useEffect, useState, type ReactNode} from 'react';
+import RefreshButton from '@/components/RefreshButton';
 import {BRAND, TAGLINE} from '@/lib/format';
 
 export type NavItem = {href: string; label: string; icon: string; desc: string; primary?: boolean; short?: string};
@@ -47,6 +48,7 @@ export function MobileNav({items, footer}: {items: NavItem[]; footer: ReactNode}
         <p className="truncate text-lg font-extrabold leading-tight text-white">{BRAND}</p>
         <p className="truncate text-sm font-semibold text-white">{current ? `${current.icon} ${current.label}` : TAGLINE}</p>
       </div>
+      <RefreshButton compact className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-white/20 text-2xl leading-none text-white ring-1 ring-white/30 active:scale-95"/>
     </header>
     {open && <div className="fixed inset-0 z-50 lg:hidden">
       <div onClick={() => setOpen(false)} className="absolute inset-0 bg-slate-900/50" />

@@ -7,6 +7,8 @@ import type {User} from './domain';
 
 export type Filter = {
   from?: string; to?: string; shop?: string; staff?: string;
+  /** Sub-shop. Only orders belong to one: typed entries and salaries are left out. */
+  sub?: string;
   /** Limits rows to orders this user entered or sold. */
   mine?: string;
   id?: string;
@@ -38,6 +40,7 @@ export async function listOrders(f: Filter = {}): Promise<Order[]> {
       ${f.id ? sql`AND t.id = ${f.id}` : sql``}
       ${f.from ? sql`AND t.date >= ${f.from}` : sql``} ${f.to ? sql`AND t.date <= ${f.to}` : sql``}
       ${f.shop ? sql`AND t.shop_id = ${f.shop}` : sql``}
+      ${f.sub ? sql`AND t.subcategory_id = ${f.sub}` : sql``}
       ${f.staff ? (f.staff === 'none' ? sql`AND t.staff_id IS NULL` : sql`AND t.staff_id = ${f.staff}`) : sql``}
       ${f.orderNo ? sql`AND t.order_no = ${f.orderNo}` : sql``}
       ${f.search ? sql`AND (t.customer ILIKE ${like(f.search)} OR t.phone ILIKE ${like(f.search)} OR p.consignment_id ILIKE ${like(f.search)} OR t.consignment_no ILIKE ${like(f.search)})` : sql``}
@@ -87,9 +90,9 @@ const DEFAULT_CATEGORY: Record<string, string> = {expense: 'অতিরিক�
  * The main ledger: rows worked out from orders and paid salaries, plus manual entries.
  * Nothing is stored twice, so changing an order's status changes the ledger at once.
  */
-export async function listTxns(user: User, f: Pick<Filter, 'from' | 'to' | 'shop' | 'staff'> = {}, orders?: Order[]): Promise<Txn[]> {
+export async function listTxns(user: User, f: Pick<Filter, 'from' | 'to' | 'shop' | 'sub' | 'staff'> = {}, orders?: Order[]): Promise<Txn[]> {
   const range = (col: any) => sql`${f.from ? sql`AND ${col} >= ${f.from}` : sql``} ${f.to ? sql`AND ${col} <= ${f.to}` : sql``}`;
-  const manual = await sql`
+  const manual = f.sub ? [] : await sql`
     SELECT e.id, e.entry_no, e.date::text date, e.type, e.kind, e.category, e.title, e.amount, e.payment_method, e.staff_id, u.name staff
     FROM expenses e LEFT JOIN users u ON u.id = e.staff_id
     WHERE e.deleted_at IS NULL ${range(sql`e.date`)}
@@ -98,7 +101,7 @@ export async function listTxns(user: User, f: Pick<Filter, 'from' | 'to' | 'shop
   const paidOn = sql`COALESCE(s.paid_on, s.month)`;
   const owner = user.role === 'owner';
   // Filtering by staff would show an admin that person's pay, so only the owner gets salary rows then.
-  const salaries = f.staff && !owner ? [] : await sql`
+  const salaries = f.sub || (f.staff && !owner) ? [] : await sql`
     SELECT s.id, ${paidOn}::text date, to_char(s.month, 'YYYY-MM') AS month, s.user_id, u.name,
       (s.amount + s.bonus - s.deduction - s.advance)::bigint amount
     FROM salaries s JOIN users u ON u.id = s.user_id
