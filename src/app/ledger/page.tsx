@@ -8,6 +8,7 @@ import {num, taka} from '@/lib/domain';
 import {canDeleteEntries, createEntry, deleteEntry} from '@/lib/entries';
 import {TXN_TYPES, TYPE_META, pct, type TxnType} from '@/lib/format';
 import {listTxns} from '@/lib/ledger';
+import {memoKeys} from '@/lib/memos';
 import {activeShops, activeStaff, allShops, finish, idParam, rangeFrom, type Query} from '@/lib/pages';
 
 export default async function Ledger({searchParams}: {searchParams: Promise<Query>}) {
@@ -37,7 +38,7 @@ export default async function Ledger({searchParams}: {searchParams: Promise<Quer
         <Panel title="🆕 নতুন এন্ট্রি"><EntryForm action={add} types={[['expense', 'খরচ'], ['purchase', 'পণ্য ক্রয় (স্টক)'], ['income', 'অন্য আয়']]} shops={await activeShops()} people={await activeStaff()}/></Panel>
         <Panel title="ধরন অনুযায়ী বিভাজন"><DonutChart size={180} centerLabel="লাভ" centerValue={taka(t.profit)} data={TXN_TYPES.map(c => ({name: TYPE_META[c].label, value: t[c], color: TYPE_META[c].color})).filter(d => d.value > 0)}/></Panel>
       </div>
-      <Panel title="ট্রানজেকশন লিস্ট" subtitle={`সবুজ = আয়, লাল = ব্যয় • [A] = নিজে থেকে আসা${list.length > 500 ? ' • প্রথম 500টি দেখাচ্ছে' : ''}`} bodyClass="!px-0"><TxnTable rows={list.slice(0, 500)} remove={canDeleteEntries(user) ? remove : undefined} max="max-h-[760px]"/></Panel>
+      <Panel title="ট্রানজেকশন লিস্ট" subtitle={`সবুজ = আয়, লাল = ব্যয় • [A] = নিজে থেকে আসা${list.length > 500 ? ' • প্রথম 500টি দেখাচ্ছে' : ''}`} bodyClass="!px-0"><TxnTable memos={await memoKeys()} rows={list.slice(0, 500)} remove={canDeleteEntries(user) ? remove : undefined} max="max-h-[760px]"/></Panel>
     </div>
   </div></AppShell>;
 }

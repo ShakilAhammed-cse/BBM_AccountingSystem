@@ -2,6 +2,7 @@ import {sql} from './db';
 import {effectiveStatus, isCounted, type OrderStatus} from './order-meta';
 import {commissionSql, statusSql} from './order-status';
 import type {TxnType} from './format';
+import type {MemoKind} from './memo-meta';
 import {codAmount} from './pathao-meta';
 import type {User} from './domain';
 
@@ -62,24 +63,26 @@ export type Txn = {
   staff_id: string | null; staff: string | null; payment: string; source: 'auto' | 'manual';
   /** Set on manual entries, which can be deleted. */
   entryId: string | null; unaccounted: boolean;
+  /** The amount a memo photo can be linked to. */
+  memo: {kind: MemoKind; id: string} | null;
 };
 
 /** An order's own ledger rows. For a counted order they add up to its net profit. */
 export function orderTxns(o: Order): Txn[] {
-  const row = (type: TxnType, category: string, amount: number): Txn => ({
+  const row = (type: TxnType, category: string, amount: number, memo?: MemoKind): Txn => ({
     key: `${o.id}-${category}`, ref: `#${o.order_no}`, date: o.date, type, category, amount,
     description: `${o.product}${o.customer ? ` — ${o.customer}` : ''}`, staff_id: o.staff_id, staff: o.seller,
-    payment: '', source: 'auto', entryId: null, unaccounted: false,
+    payment: '', source: 'auto', entryId: null, unaccounted: false, memo: memo ? {kind: memo, id: o.id} : null,
   });
   // A returned parcel earns nothing, but Pathao's charge is still paid.
   if (o.status === 'returned' && o.parcel_state === 'booked' && o.courier_fee > 0) return [row('expense', 'রিটার্ন পার্সেলের কুরিয়ার চার্জ', o.courier_fee)];
   if (!o.counted) return [];
   return [
     row('sale', 'অর্ডার বিক্রয়', o.sale),
-    row('purchase', 'পণ্যের ক্রয়মূল্য', o.purchase),
+    row('purchase', 'পণ্যের ক্রয়মূল্য', o.purchase, 'purchase'),
     row('expense', 'কুরিয়ার চার্জ', o.courier_fee),
-    row('expense', 'অর্ডারের অতিরিক্ত খরচ', o.extra - o.courier_fee - o.other_cost),
-    row('expense', 'অর্ডারের অন্যান্য খরচ', o.other_cost),
+    row('expense', 'অর্ডারের অতিরিক্ত খরচ', o.extra - o.courier_fee - o.other_cost, 'extra'),
+    row('expense', 'অর্ডারের অন্যান্য খরচ', o.other_cost, 'other'),
     row('commission', 'ডেলিভারি কমিশন', o.commission),
   ].filter(t => t.amount !== 0);
 }
@@ -113,13 +116,13 @@ export async function listTxns(user: User, f: Pick<Filter, 'from' | 'to' | 'shop
       key: e.id, ref: `E${e.entry_no}`, date: e.date, type: e.type,
       category: e.category || (e.kind === 'unaccounted' ? 'হিসাব-বহির্ভূত খরচ' : DEFAULT_CATEGORY[e.type]),
       description: e.title, amount: Number(e.amount), staff_id: e.staff_id, staff: e.staff, payment: e.payment_method,
-      source: 'manual', entryId: e.id, unaccounted: e.kind === 'unaccounted',
+      source: 'manual', entryId: e.id, unaccounted: e.kind === 'unaccounted', memo: e.type === 'expense' || e.type === 'purchase' ? {kind: 'expense', id: e.id} : null,
     })),
     // Only the owner sees whose salary it is, as on the salary page.
     ...salaries.map((s: any): Txn => ({
       key: s.id, ref: 'বেতন', date: s.date, type: 'salary', category: 'মাসিক বেতন',
       description: owner ? `${s.month} মাসের বেতন — ${s.name}` : `${s.month} মাসের বেতন`, amount: Number(s.amount),
-      staff_id: owner ? s.user_id : null, staff: owner ? s.name : null, payment: '', source: 'auto', entryId: null, unaccounted: false,
+      staff_id: owner ? s.user_id : null, staff: owner ? s.name : null, payment: '', source: 'auto', entryId: null, unaccounted: false, memo: null,
     })),
   ];
   return rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));

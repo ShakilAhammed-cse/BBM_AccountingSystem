@@ -1,4 +1,5 @@
 import {Chip, Empty, Field, Td, Th, btnPrimary, inputCls} from '@/components/ui';
+import MemoAmount from '@/components/MemoAmount';
 import {StayForm} from '@/components/Popup';
 import {ConfirmButton, FilterForm, LiveTotal} from '@/components/controls';
 import {DATE_PRESETS, taka, today} from '@/lib/domain';
@@ -62,7 +63,7 @@ export function EntryForm(props: EntryProps) {
   return props.popup ? <StayForm action={props.action}>{fields}</StayForm> : <form action={props.action}>{fields}</form>;
 }
 
-export function TxnTable({rows, remove, max = 'max-h-[640px]'}: {rows: Txn[]; remove?: (fd: FormData) => Promise<void>; max?: string}) {
+export function TxnTable({rows, remove, memos, max = 'max-h-[640px]'}: {rows: Txn[]; memos?: Set<string>; remove?: (fd: FormData) => Promise<void>; max?: string}) {
   if (!rows.length) return <Empty text="এই ফিল্টারে কোনো এন্ট্রি নেই"/>;
   return <div className={`scroll-hint overflow-auto ${max}`}><table className="min-w-full">
     <thead className="sticky top-0 z-10 bg-slate-50"><tr><Th>তারিখ / #</Th><Th>ধরন</Th><Th>খাত</Th><Th>বিবরণ</Th><Th>স্টাফ</Th><Th>মাধ্যম</Th><Th className="text-right">পরিমাণ</Th><Th/></tr></thead>
@@ -73,7 +74,7 @@ export function TxnTable({rows, remove, max = 'max-h-[640px]'}: {rows: Txn[]; re
       <Td className="max-w-[240px] truncate text-xs">{t.description || '—'}</Td>
       <Td className="text-xs">{t.staff ?? '—'}</Td>
       <Td className="text-[13px] text-slate-600">{t.payment || '—'}</Td>
-      <Td className={`text-right font-bold ${isIncome(t.type) ? 'text-emerald-600' : 'text-rose-600'}`}>{isIncome(t.type) ? '+' : '−'}{taka(t.amount)}</Td>
+      <Td className={`text-right font-bold ${isIncome(t.type) ? 'text-emerald-600' : 'text-rose-600'}`}>{t.memo ? <MemoAmount {...t.memo} amount={t.amount} memos={memos} prefix="−"/> : <>{isIncome(t.type) ? '+' : '−'}{taka(t.amount)}</>}</Td>
       <Td>{t.source === 'auto' ? <span title="অর্ডার বা বেতন থেকে নিজে থেকে এসেছে" className="rounded bg-emerald-100 px-1 text-[13px] font-bold text-emerald-700">A</span>
         : remove && t.entryId && <form action={remove}><input type="hidden" name="id" value={t.entryId}/><ConfirmButton message={`${t.ref} এন্ট্রিটি মুছবেন?`} className="text-[13px] font-semibold text-rose-500 hover:underline">মুছুন</ConfirmButton></form>}</Td>
     </tr>)}</tbody>

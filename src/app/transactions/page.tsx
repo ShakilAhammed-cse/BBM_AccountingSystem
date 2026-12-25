@@ -2,6 +2,7 @@ import Link from 'next/link';
 import {revalidatePath} from 'next/cache';
 import AppShell from '@/components/AppShell';
 import BulkImport from '@/components/BulkImport';
+import MemoAmount from '@/components/MemoAmount';
 import OrderDetail from '@/components/OrderDetail';
 import {PagePopup, PopupButton, StayForm} from '@/components/Popup';
 import StaffSelect from '@/components/StaffSelect';
@@ -17,6 +18,7 @@ import {sql} from '@/lib/db';
 import {DATE_PRESETS, can, digits, num, shortDate, taka, today} from '@/lib/domain';
 import {STATUS_META, bnDateLong} from '@/lib/format';
 import {listOrders, type Order} from '@/lib/ledger';
+import {memoKeys} from '@/lib/memos';
 import {ORDER_STATUSES, STATUS_LABEL, isOrderStatus, rateText} from '@/lib/order-meta';
 import {setOrderStaff, setOrderStatus} from '@/lib/order-status';
 import {bookParcel} from '@/lib/parcels';
@@ -47,6 +49,7 @@ export default async function Orders({searchParams}: {searchParams: Promise<Quer
   const shops = await allShops(), people = isStaff ? [] : await activeStaff();
   const rates = await sql`SELECT id, name, role, job_title, commission_type, commission_rate FROM users WHERE active = true ${isStaff ? sql`AND id = ${user.id}` : sql`AND role IN ('admin', 'staff')`} ORDER BY name`;
   const fields = await fieldsFor(user), options = await orderFormOptions(user);
+  const memos = isStaff ? undefined : await memoKeys();
   const canEdit = can(user, 'edit_transactions'), canDelete = can(user, 'delete_transactions');
 
   const back = listPath(q), backQuery = back.split('?')[1] ?? '';
@@ -176,7 +179,7 @@ export default async function Orders({searchParams}: {searchParams: Promise<Quer
       <td className="font-semibold">{o.customer}<span className={`${small} font-normal`}>{o.phone || '—'}</span></td>
       <td><span className="block max-w-[220px] truncate" title={o.product}>{o.product}</span>{(o.quantity ?? 1) > 1 && <span className={small}>{num(o.quantity)} × {taka(o.unit_price)}</span>}{o.notes && <span className="block max-w-[220px] truncate text-[13px] text-amber-800" title={o.notes}>📝 {o.notes}</span>}</td>
       <td className="font-mono text-sm">{o.consignment_id || none}{o.parcel_state === 'booked' && <Link href={`/transactions/${o.id}`} className="mt-1 block font-sans"><Chip className={TONE_CHIP[eventMeta(o.parcel_status ?? '').tone ?? 'normal']}>{eventMeta(o.parcel_status ?? '').label}</Chip></Link>}</td>
-      <td>{taka(o.purchase)}</td><td>{taka(extraOf(o) + o.courier_fee)}{o.courier_fee > 0 && <span className={small}>কুরিয়ার {taka(o.courier_fee)} সহ</span>}</td><td>{taka(o.other_cost)}</td>
+      <td><MemoAmount kind="purchase" id={o.id} amount={o.purchase} memos={memos}/></td><td><MemoAmount kind="extra" id={o.id} amount={extraOf(o) + o.courier_fee} memos={memos}/>{o.courier_fee > 0 && <span className={small}>কুরিয়ার {taka(o.courier_fee)} সহ</span>}</td><td><MemoAmount kind="other" id={o.id} amount={o.other_cost} memos={memos}/></td>
       <td className="font-bold text-emerald-700">{taka(o.sale)}{o.delivery_charge > 0 && <span className={`${small} font-normal`}>ডেলিভারি {taka(o.delivery_charge)} সহ</span>}</td>
       <td className="font-semibold text-sky-700">{taka(o.cod)}{o.advance > 0 && <span className={`${small} font-normal`}>অগ্রিম {taka(o.advance)}</span>}</td>
       <td>{canEdit ? <StaffSelect id={o.id} value={o.staff_id} name={o.seller} staff={options.staff.map(({id, name}) => ({id, name}))} action={changeStaff}/> : o.seller || <span className="text-slate-600">নির্ধারিত নয়</span>}</td>

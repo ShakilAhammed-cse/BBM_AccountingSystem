@@ -9,6 +9,7 @@ import {addDays, num, taka, today} from '@/lib/domain';
 import {canDeleteEntries, createEntry, deleteEntry} from '@/lib/entries';
 import {COST_TYPES, PALETTE, TYPE_META, pct, type TxnType} from '@/lib/format';
 import {listTxns} from '@/lib/ledger';
+import {memoKeys} from '@/lib/memos';
 import {activeShops, activeStaff, allShops, attempt, finish, idParam, rangeFrom, type Query} from '@/lib/pages';
 
 export default async function Expenses({searchParams}: {searchParams: Promise<Query>}) {
@@ -52,7 +53,7 @@ export default async function Expenses({searchParams}: {searchParams: Promise<Qu
         <Panel title="🧑‍💼 স্টাফ অনুযায়ী বেতন ও কমিশন"><HBarChart color="#dc2626" data={groupSum(all.filter(x => x.type === 'salary' || x.type === 'commission'), x => x.staff, x => x.amount).map(s => ({name: s.name, value: s.amount}))}/></Panel>
       </div>
       <div className="space-y-4">
-        <Panel title="খরচ এন্ট্রি লিস্ট" subtitle={`${num(list.length)}টি এন্ট্রি, মোট ${taka(sum(list, x => x.amount))} • [A] = নিজে থেকে আসা${list.length > 500 ? ' • প্রথম 500টি দেখাচ্ছে' : ''}`} bodyClass="!px-0"><TxnTable rows={list.slice(0, 500)} remove={canDeleteEntries(user) ? remove : undefined} max="max-h-[560px]"/></Panel>
+        <Panel title="খরচ এন্ট্রি লিস্ট" subtitle={`${num(list.length)}টি এন্ট্রি, মোট ${taka(sum(list, x => x.amount))} • [A] = নিজে থেকে আসা${list.length > 500 ? ' • প্রথম 500টি দেখাচ্ছে' : ''}`} bodyClass="!px-0"><TxnTable memos={await memoKeys()} rows={list.slice(0, 500)} remove={canDeleteEntries(user) ? remove : undefined} max="max-h-[560px]"/></Panel>
         <div className="grid gap-4 lg:grid-cols-2">
           <Panel title="খাতভিত্তিক তালিকা"><div className="space-y-2">{categories.map(c => <BarRow key={c.name} dot label={`${c.name} (${c.count})`} value={`${taka(c.amount)} • ${pct((c.amount / Math.max(1, t.cost)) * 100)}`} share={c.amount / Math.max(1, t.cost)} color={c.color}/>)}</div></Panel>
           <Panel title="মাস অনুযায়ী খরচ"><div className="space-y-2">{months.map(m => <BarRow key={m.period} label={m.label} value={taka(m.cost)} share={m.cost / Math.max(1, ...months.map(x => x.cost))} color="#ef4444"/>)}</div></Panel>

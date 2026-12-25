@@ -10,14 +10,17 @@ export const CONDITIONS = {waiting: 'এখনো হাতে আসেনি',
 export type Condition = keyof typeof CONDITIONS;
 export const isCondition = (v: unknown): v is Condition => typeof v === 'string' && Object.hasOwn(CONDITIONS, v);
 
-/** Every returned order with what is known about its goods, newest return first. */
+/** Every returned or cancelled order with what is known about its goods, newest first. */
 export async function listReturns(f: Pick<Filter, 'shop' | 'sub' | 'staff'>) {
-  const orders = await listOrders({...f, status: 'returned'});
+  const orders = [...await listOrders({...f, status: 'returned'}), ...await listOrders({...f, status: 'cancelled'})];
   const info = new Map((await sql`SELECT t.id, r.condition, r.received_on::text received_on, r.note, COALESCE((t.status_updated_at AT TIME ZONE 'Asia/Dhaka')::date, t.date)::text returned_on
-    FROM transactions t LEFT JOIN order_returns r ON r.transaction_id = t.id WHERE t.order_status = 'returned' AND t.deleted_at IS NULL`).map((r: any) => [r.id as string, r]));
+    FROM transactions t LEFT JOIN order_returns r ON r.transaction_id = t.id WHERE t.order_status IN ('returned', 'cancelled') AND t.deleted_at IS NULL`).map((r: any) => [r.id as string, r]));
   return orders.map(o => {
     const r: any = info.get(o.id);
-    return {...o, condition: (r?.condition ?? 'waiting') as Condition, received_on: (r?.received_on ?? null) as string | null, return_note: (r?.note ?? '') as string, returned_on: (r?.returned_on ?? o.date) as string};
+    return {
+      ...o,
+      // A cancelled order may never have been sent, so nothing is said about its goods until someone writes it.
+      condition: (r?.condition ?? (o.status === 'returned' ? 'waiting' : null)) as Condition | null, received_on: (r?.received_on ?? null) as string | null, return_note: (r?.note ?? '') as string, returned_on: (r?.returned_on ?? o.date) as string};
   }).sort((a, b) => (a.returned_on < b.returned_on ? 1 : a.returned_on > b.returned_on ? -1 : b.order_no - a.order_no));
 }
 
@@ -45,7 +48,7 @@ export async function addReturn(user: User, fd: FormData) {
     if (!o) throw Error(`#${no} নম্বরে কোনো অর্ডার নেই`);
     const status = effectiveStatus(o.order_status);
     if (status === 'returned') throw Error(`অর্ডার #${no} আগে থেকেই রিটার্ন লিস্টে আছে`);
-    if (status === 'cancelled') throw Error(`অর্ডার #${no} বাতিল করা, তাই রিটার্ন করা যাবে না`);
+    if (status === 'cancelled') throw Error(`অর্ডার #${no} বাতিল করা, আগে থেকেই এই লিস্টে আছে`);
     await applyOrderStatus(db, o.id, 'returned', user.id);
     await store(db, o.id, d, user);
     return `অর্ডার #${no} (${[o.product, o.customer].filter(Boolean).join(', ')}) রিটার্ন লিস্টে যোগ হয়েছে`;
@@ -55,7 +58,7 @@ export async function addReturn(user: User, fd: FormData) {
 export async function saveReturn(user: User, fd: FormData) {
   if (!can(user, 'edit_transactions')) throw Error('অনুমতি নেই');
   const id = idParam(String(fd.get('id') ?? '')), d = details(fd);
-  const [o] = id ? await sql`SELECT order_no FROM transactions WHERE id = ${id} AND order_status = 'returned' AND deleted_at IS NULL` : [];
+  const [o] = id ? await sql`SELECT order_no FROM transactions WHERE id = ${id} AND order_status IN ('returned', 'cancelled') AND deleted_at IS NULL` : [];
   if (!o) throw Error('রিটার্ন অর্ডার পাওয়া যায়নি');
   const [old] = await sql`SELECT * FROM order_returns WHERE transaction_id = ${id}`, [row] = await store(sql as unknown as Query, id, d, user);
   await audit(user.id, old ? 'update' : 'create', 'order_return', id, old, row);
