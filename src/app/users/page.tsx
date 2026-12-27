@@ -1,6 +1,7 @@
 import {redirect} from 'next/navigation';
 import AppShell from '@/components/AppShell';
 import {Chip, Field, Notice, PageHeader, Panel, Stat, btnPrimary, inputCls} from '@/components/ui';
+import {ConfirmButton} from '@/components/controls';
 import {PopupButton, StayForm} from '@/components/Popup';
 import {audit} from '@/lib/audit';
 import {sum} from '@/lib/agg';
@@ -9,8 +10,9 @@ import {sql} from '@/lib/db';
 import {money, num, taka, validDate} from '@/lib/domain';
 import {bnDate} from '@/lib/format';
 import {rateText} from '@/lib/order-meta';
-import {attempt, idParam, type Query} from '@/lib/pages';
+import {attempt, finish, idParam, type Query} from '@/lib/pages';
 import {canManageRates, saveCommissionRate} from '@/lib/performance';
+import {deleteStaff, restoreStaff} from '@/lib/staff';
 
 const PERMISSIONS = [['edit_transactions', 'অর্ডার এডিট'], ['delete_transactions', 'অর্ডার মোছা'], ['manage_staff', 'স্টাফ ও পাঠাও সেটিংস'], ['manage_fields', 'ফর্মের ঘর ও পণ্য']] as const;
 const ROLES: Record<string, string> = {owner: 'মালিক', admin: 'অ্যাডমিন', staff: 'স্টাফ'};
@@ -24,7 +26,8 @@ async function manager() {
 
 export default async function Users({searchParams}: {searchParams: Promise<Query>}) {
   const user = await manager(), q = await searchParams, owner = user.role === 'owner';
-  const rows = await sql`SELECT id, name, email, phone, role, active, commission_type, commission_rate, job_title, monthly_salary, joined_on::text joined_on FROM users ORDER BY active DESC, (role = 'owner') DESC, name`;
+  const everyone = await sql`SELECT id, name, email, phone, role, active, removed_at, commission_type, commission_rate, job_title, monthly_salary, joined_on::text joined_on FROM users ORDER BY active DESC, (role = 'owner') DESC, name`;
+  const rows = everyone.filter((r: any) => !r.removed_at), removed = everyone.filter((r: any) => r.removed_at);
   const active = rows.filter((r: any) => r.active && r.role !== 'owner');
 
   async function create(fd: FormData) {
@@ -36,7 +39,9 @@ export default async function Users({searchParams}: {searchParams: Promise<Query
       if (!email.includes('@')) throw Error('সঠিক ইমেইল দিন');
       if (password.length < 8) throw Error('পাসওয়ার্ড অন্তত ৮ অক্ষরের দিন');
       if (!(role in ROLES) || (role === 'owner' && u.role !== 'owner')) throw Error('অনুমতি নেই');
-      if ((await sql`SELECT 1 FROM users WHERE lower(email) = ${email}`).length) throw Error('এই ইমেইলে আগে থেকেই অ্যাকাউন্ট আছে');
+      const [same] = await sql`SELECT name, removed_at FROM users WHERE lower(email) = ${email}`;
+      if (same?.removed_at) throw Error(`এই ইমেইলটি ${same.name}-এর, যাকে আগে মুছে ফেলা হয়েছে। নিচের "মুছে ফেলা স্টাফ" থেকে ফিরিয়ে আনুন।`);
+      if (same) throw Error('এই ইমেইলে আগে থেকেই অ্যাকাউন্ট আছে');
       const permissions = Object.fromEntries(PERMISSIONS.map(([k]) => [k, fd.get(k) === 'on']));
       const type = fd.get('commission_type') === 'percent' ? 'percent' : 'fixed', rate = money(text(fd, 'commission_rate') || '0'), joined = text(fd, 'joined_on');
       if (type === 'percent' && rate > 10000) throw Error('শতকরা হার ১০০% এর বেশি হতে পারে না');
@@ -53,7 +58,7 @@ export default async function Users({searchParams}: {searchParams: Promise<Query
     'use server';
     const u = await manager();
     return attempt(async () => {
-      const id = idParam(text(fd, 'user_id')), [old] = await sql`SELECT id, name, phone, role, job_title, monthly_salary, joined_on::text joined_on FROM users WHERE id = ${id || null}`;
+      const id = idParam(text(fd, 'user_id')), [old] = await sql`SELECT id, name, phone, role, job_title, monthly_salary, joined_on::text joined_on FROM users WHERE id = ${id || null} AND removed_at IS NULL`;
       if (!old || (old.role === 'owner' && u.role !== 'owner')) throw Error('স্টাফ পাওয়া যায়নি');
       const name = text(fd, 'name'), joined = text(fd, 'joined_on');
       if (!name) throw Error('নাম দিন');
@@ -68,11 +73,22 @@ export default async function Users({searchParams}: {searchParams: Promise<Query
   async function toggle(fd: FormData) {
     'use server';
     const u = await manager(), id = idParam(text(fd, 'id'));
-    const [old] = await sql`SELECT id, name, email, role, active FROM users WHERE id = ${id || null}`;
+    const [old] = await sql`SELECT id, name, email, role, active FROM users WHERE id = ${id || null} AND removed_at IS NULL`;
     if (!old || (old.role === 'owner' && u.role !== 'owner') || id === u.id) redirect('/users');
     const [row] = await sql`UPDATE users SET active = NOT active WHERE id = ${id} RETURNING id, name, email, role, active`;
     await audit(u.id, 'toggle_active', 'user', id, old, row);
     redirect('/users');
+  }
+
+  async function remove(fd: FormData) {
+    'use server';
+    const u = await manager();
+    await finish('/users', () => deleteStaff(u, text(fd, 'id')));
+  }
+  async function restore(fd: FormData) {
+    'use server';
+    const u = await manager();
+    await finish('/users', () => restoreStaff(u, text(fd, 'id')));
   }
 
   const details = (r: any = {}) => <>
@@ -102,6 +118,10 @@ export default async function Users({searchParams}: {searchParams: Promise<Query
       <tbody>{rows.map((r: any) => <tr key={r.id} className={r.active ? '' : 'opacity-70'}><td className="font-semibold">{r.name}<span className="block text-[13px] font-normal text-slate-600">{r.email}</span></td><td>{r.job_title || '—'}<span className="block text-[13px] text-slate-600">{ROLES[r.role]}</span></td><td>{r.phone || '—'}</td>{owner && <td>{taka(r.monthly_salary)}</td>}<td>{rateText(r.commission_type, r.commission_rate)}</td><td>{r.joined_on ? bnDate(r.joined_on) : '—'}</td>
         <td><Chip className={r.active ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-rose-50 text-rose-700 ring-rose-200'}>{r.active ? 'চালু' : 'বন্ধ'}</Chip></td>
         <td><div className="actions">{(r.role !== 'owner' || owner) && <PopupButton key={`${r.id}${q.ok ?? ''}`} label="✏️ Edit" className="btn secondary" title={`✏️ ${r.name}`} subtitle="কমিশনের নতুন রেট এরপর ডেলিভার্ড হওয়া অর্ডারে লাগবে"><StayForm action={save}><input type="hidden" name="user_id" value={r.id}/><div className="grid gap-3 sm:grid-cols-2">{details(r)}</div><button className={`${btnPrimary} mt-4 min-h-12 w-full`}>💾 পরিবর্তন সেভ করুন</button></StayForm></PopupButton>}
-          {r.id !== user.id && (r.role !== 'owner' || owner) && <form action={toggle}><input type="hidden" name="id" value={r.id}/><button className="btn secondary">{r.active ? 'বন্ধ করুন' : 'চালু করুন'}</button></form>}</div></td></tr>)}</tbody></table></div></Panel>
+          {r.id !== user.id && (r.role !== 'owner' || owner) && <form action={toggle}><input type="hidden" name="id" value={r.id}/><button className="btn secondary">{r.active ? 'বন্ধ করুন' : 'চালু করুন'}</button></form>}
+          {r.id !== user.id && (r.role !== 'owner' || owner) && <form action={remove}><input type="hidden" name="id" value={r.id}/><ConfirmButton message={`${r.name}-কে মুছবেন? আর লগইন করতে পারবেন না। নামে কোনো অর্ডার বা হিসাব থাকলে সেগুলো থাকবে, পরে ফিরিয়েও আনা যাবে। কোনো হিসাব না থাকলে একেবারে মুছে যাবে।`} className="btn danger">মুছুন</ConfirmButton></form>}</div></td></tr>)}</tbody></table></div></Panel>
+    {removed.length > 0 && <Panel title="🗑️ মুছে ফেলা স্টাফ" subtitle="পুরোনো অর্ডার ও হিসাবে এদের নাম আছে। ফিরিয়ে আনলে আগের সব হিসাবসহ আবার তালিকায় আসবে।"><ul className="divide-y divide-slate-100">{removed.map((r: any) => <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+      <div className="min-w-0"><b className="text-slate-800">{r.name}</b><span className="block break-all text-[13px] text-slate-600">{r.email} • {ROLES[r.role]}</span></div>
+      {(r.role !== 'owner' || owner) && <form action={restore}><input type="hidden" name="id" value={r.id}/><button className="btn secondary">↩️ ফিরিয়ে আনুন</button></form>}</li>)}</ul></Panel>}
   </div></AppShell>;
 }

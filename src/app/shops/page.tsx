@@ -13,7 +13,7 @@ export default async function Shops({searchParams}:{searchParams?:Promise<Record
   const user=await requireUser(['owner','admin']);
   if(user.role==='admin'&&!can(user,'manage_staff'))redirect('/dashboard');
   const q=searchParams?await searchParams:{};
-  const shops=await sql`SELECT s.id,s.name,s.address,s.phone,s.active,(SELECT json_agg(c.name ORDER BY c.name) FROM shop_subcategories c WHERE c.shop_id=s.id) subs,COALESCE(json_agg(json_build_object('id',u.id,'name',u.name,'slot',ss.slot) ORDER BY ss.slot) FILTER (WHERE u.id IS NOT NULL),'[]') staff FROM shops s LEFT JOIN shop_staff ss ON ss.shop_id=s.id LEFT JOIN users u ON u.id=ss.user_id GROUP BY s.id ORDER BY s.active DESC,s.name`;
+  const shops=await sql`SELECT s.id,s.name,s.address,s.phone,s.active,(SELECT json_agg(c.name ORDER BY c.name) FROM shop_subcategories c WHERE c.shop_id=s.id) subs,COALESCE(json_agg(json_build_object('id',u.id,'name',u.name,'slot',ss.slot) ORDER BY ss.slot) FILTER (WHERE u.id IS NOT NULL),'[]') staff FROM shops s LEFT JOIN shop_staff ss ON ss.shop_id=s.id LEFT JOIN users u ON u.id=ss.user_id AND u.removed_at IS NULL GROUP BY s.id ORDER BY s.active DESC,s.name`;
   const staff=await sql`SELECT id,name FROM users WHERE active=true AND role IN ('admin','staff') ORDER BY name`;
   async function save(fd:FormData){
     'use server';
