@@ -3,6 +3,7 @@ import {headers} from 'next/headers';
 import {notFound} from 'next/navigation';
 import AppShell from '@/components/AppShell';
 import CopyButton from '@/components/CopyButton';
+import {OpenInPathao} from '@/components/PathaoCancel';
 import SubmitButton from '@/components/SubmitButton';
 import TrackingView from '@/components/TrackingView';
 import {ConfirmButton} from '@/components/controls';
@@ -11,7 +12,7 @@ import {requireUser} from '@/lib/auth';
 import {can, taka} from '@/lib/domain';
 import {bookParcel, bookingDraft, getParcel, parcelEvents, refreshParcel} from '@/lib/parcels';
 import {pathaoConfig} from '@/lib/pathao';
-import {codAmount, dhakaDateTime} from '@/lib/pathao-meta';
+import {codAmount, dhakaDateTime, parcelEnded} from '@/lib/pathao-meta';
 import {finish, idParam, type Query} from '@/lib/pages';
 
 export default async function OrderTracking({params, searchParams}: {params: Promise<{id: string}>; searchParams: Promise<Query>}) {
@@ -47,9 +48,10 @@ export default async function OrderTracking({params, searchParams}: {params: Pro
       <Notice ok={q.ok} error={q.error}/>
       <Card className="p-5"><label className="mb-1 block text-sm font-bold text-slate-700" htmlFor="track-link">Customer tracking link</label>
         <div className="flex flex-wrap gap-2"><input id="track-link" readOnly value={link} className={`${inputCls} min-w-0 flex-1`}/><CopyButton text={link}/><a href={link} target="_blank" rel="noreferrer" className="btn secondary">Open</a></div></Card>
+      {draft.status === 'cancelled' && !parcelEnded(parcel.status) && <div className="notice error">This order is cancelled here, but the parcel is still running at Pathao. Cancel it in the Pathao merchant app too.</div>}
       {cod !== parcel.cod && <div className="notice error">This order was edited after booking. COD here is now {taka(cod)}, but Pathao was told {taka(parcel.cod)}. Change it in the Pathao panel too.</div>}
-      <div className="flex flex-wrap items-center gap-3"><form action={refresh}><SubmitButton busy="Checking…" className="btn">🔄 Refresh Tracking</SubmitButton></form>
-        <span className="text-sm text-slate-600">{parcel.checked_at ? `Last checked ${dhakaDateTime(parcel.checked_at)}` : 'Updates arrive automatically'}{parcel.delivery_fee != null && ` • Courier charge ${taka(parcel.delivery_fee)}`}</span></div>
+      <div className="flex flex-wrap items-center gap-3"><form action={refresh}><SubmitButton busy="Checking…" className="btn">🔄 Refresh Tracking</SubmitButton></form><OpenInPathao parcel={{consignment: parcel.consignment_id!, account: parcel.account}} className="btn secondary"/>
+        <span className="text-sm text-slate-600">{parcel.checked_at ? `Last checked ${dhakaDateTime(parcel.checked_at)}` : 'Updates arrive automatically'}{parcel.delivery_fee != null && ` • Courier charge ${taka(parcel.delivery_fee + (parcel.cod_fee ?? 0))}${parcel.cod_fee ? ` (delivery ${taka(parcel.delivery_fee)} + COD fee ${taka(parcel.cod_fee)})` : ''}`}</span></div>
       <TrackingView parcel={parcel} events={await parcelEvents(id)}/>
     </div></AppShell>;
   }

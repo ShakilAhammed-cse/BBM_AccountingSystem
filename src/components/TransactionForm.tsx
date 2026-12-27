@@ -3,6 +3,8 @@ import {ORDER_STATUSES, STATUS_LABEL, effectiveStatus} from '@/lib/order-meta';
 import {COURIERS} from '@/lib/format';
 import ShopPicker from '@/components/ShopPicker';
 import OrderMoney from '@/components/OrderMoney';
+import {CancelNotice} from '@/components/PathaoCancel';
+import {parcelEnded} from '@/lib/pathao-meta';
 import type {StaffOption} from '@/lib/transactions';
 
 type Option = {id: string; name: string};
@@ -36,19 +38,20 @@ export default function TransactionForm({fields, defaults: d = {}, products = []
   const single = staff.length === 1;
   const status = saved ? effectiveStatus(d.order_status) : startStatus;
 
-  return <div className="space-y-4"><div className="form-grid">
+  return <div className="space-y-4">{saved && <><input type="hidden" name="seen_status" value={status}/><input type="hidden" name="seen_courier_fee" value={taka(d.courier_fee)}/></>}<div className="form-grid">
     {input('date', {type: 'date'})}
     <ShopPicker shops={shops} subcategories={subcategories} shop={d.shop_id || (shops.length === 1 ? shops[0].id : '')} subcategory={d.subcategory_id ?? ''}/>
     <div className="field"><label>স্টাফ (কে অর্ডারটি নিয়েছে){staffRequired ? ' *' : ''}</label><select name="staff_id" required={staffRequired} defaultValue={d.staff_id || (single ? staff[0].id : '')}>{!single && <option value="">স্টাফ নির্বাচন করুন</option>}{staff.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
     <div className="field"><label>অর্ডার স্ট্যাটাস</label>{canSetStatus ? <select name="order_status" defaultValue={status}>{ORDER_STATUSES.map(s => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}</select> : <input value={STATUS_LABEL[status as 'confirmed']} readOnly/>}</div>
     {canSetStatus && <div className="field"><label>ডেলিভারির তারিখ (ডেলিভার্ড হলে)</label><input type="date" name="delivered_on" defaultValue={d.delivered_on ?? (saved && status === 'delivered' ? d.date : '')}/></div>}
+    {canSetStatus && d.parcel_consignment && status !== 'cancelled' && !parcelEnded(d.parcel_status) && <CancelNotice parcel={{consignment: d.parcel_consignment, account: d.parcel_account}}/>}
     {input('customer')}{input('phone', {type: 'tel'})}
     <div className="field full"><label>ঠিকানা</label><input name="address" defaultValue={d.address ?? ''} placeholder="বাসা, রোড, এলাকা, জেলা"/></div>
     {input('product')}
     <div className="field"><label>পরিমাণ</label><input name="quantity" inputMode="numeric" defaultValue={d.quantity ?? 1}/></div>
     <div className="field"><label>ওজন (কেজি, না লিখলে ০.৫)</label><input name="weight" inputMode="decimal" defaultValue={d.weight_grams ? d.weight_grams / 1000 : ''}/></div>
     {input('sale', {suffix: ' (প্রতি পিস)'})}{input('purchase', {suffix: ' (মোট)'})}
-    {amount('delivery_charge', 'ডেলিভারি চার্জ (কাস্টমার দেবে)')}{amount('courier_fee', 'কুরিয়ার ফি (আমাদের খরচ)')}
+    {amount('delivery_charge', 'ডেলিভারি চার্জ (কাস্টমার দেবে)')}{amount('courier_fee', 'কুরিয়ার ফি, COD ফি সহ (আমাদের খরচ)')}
     {input('extra')}{amount('advance', 'অগ্রিম পেমেন্ট')}
     <div className="field"><label>কুরিয়ার</label><input name="courier" list="courier-list" defaultValue={d.courier ?? ''} placeholder="যেমন: Steadfast"/><datalist id="courier-list">{COURIERS.map(c => <option key={c} value={c}/>)}</datalist></div>
     {fields.filter(f => !f.builtin).map(f => {

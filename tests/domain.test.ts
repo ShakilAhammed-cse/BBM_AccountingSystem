@@ -11,8 +11,9 @@ test('old orders without status count as delivered',()=>{assert.equal(effectiveS
 test('conversion rate',()=>{assert.equal(conversion(45,120),'37.5%');assert.equal(conversion(3,0),'—')});
 import {monthLabel,monthDays} from '../src/lib/domain';
 test('paper-style month label and month days',()=>{assert.equal(monthLabel('2026-12'),'Dec/26');assert.equal(monthDays('2026-02').length,28);assert.equal(monthDays('2026-12').length,31);assert.equal(monthDays('2026-12')[30],'2026-12-31')});
-import {codAmount,eventKey,eventMeta,mobile,pathaoTime,dhakaDate} from '../src/lib/pathao-meta';
+import {codAmount,eventKey,eventMeta,mobile,pathaoTime,dhakaDate,parcelEnded,estimatedCodFee,pathaoOrderUrl} from '../src/lib/pathao-meta';
 test('pathao status names',()=>{assert.equal(eventKey('order.at-the-sorting-hub'),'at-the-sorting-hub');assert.equal(eventKey('At_the_Sorting_HUB'),'at-the-sorting-hub');assert.equal(eventKey('Return'),'returned');assert.equal(eventMeta('delivered').order,'delivered');assert.equal(eventMeta('assigned-for-delivery').step,4);assert.equal(eventMeta('constructor').label,'Constructor')});
+test('a cancelled pickup cancels the order',()=>{assert.equal(eventMeta(eventKey('Pickup Cancel')).order,'cancelled');assert.equal(eventMeta('pickup-failed').order,undefined);assert.equal(parcelEnded('pickup-cancelled'),true);assert.equal(parcelEnded('picked'),false);assert.equal(estimatedCodFee(1000000),10000);assert.equal(pathaoOrderUrl('DN1'),'https://merchant.pathao.com/courier/orders/DN1')});
 test('pathao times are Bangladesh time unless they say otherwise',()=>{assert.equal(pathaoTime('2026-12-24 01:30:00').toISOString(),'2026-12-23T19:30:00.000Z');assert.equal(pathaoTime('2026-12-24T01:30:00+00:00').toISOString(),'2026-12-24T01:30:00.000Z');assert.equal(dhakaDate(new Date('2026-12-23T19:30:00Z')),'2026-12-24')});
 test('cod and mobile number',()=>{assert.equal(codAmount(825000,50000),775000);assert.equal(codAmount(100,500),0);assert.equal(mobile('+880 1712-345678'),'01712345678');assert.equal(mobile('0171234567'),'')});
 import {byName,parseImport} from '../src/lib/import-rows';

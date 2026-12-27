@@ -3,7 +3,7 @@ import {effectiveStatus, isCounted, type OrderStatus} from './order-meta';
 import {commissionSql, statusSql} from './order-status';
 import type {TxnType} from './format';
 import type {MemoKind} from './memo-meta';
-import {codAmount} from './pathao-meta';
+import {codAmount, parcelEnded} from './pathao-meta';
 import type {User} from './domain';
 
 export type Filter = {
@@ -21,7 +21,9 @@ export type Order = {
   quantity: number | null; unit_price: number | null; purchase: number; extra: number; sale: number; delivery_charge: number;
   courier: string; courier_fee: number; other_cost: number; cod: number; advance: number; notes: string; status: OrderStatus; delivered_on: string | null;
   commission: number; net: number; staff_id: string | null; seller: string | null; shop_id: string | null; shop: string;
-  consignment_id: string | null; parcel_status: string | null; parcel_state: string | null; subcategory: string | null;
+  consignment_id: string | null; parcel_status: string | null; parcel_state: string | null; parcel_account: string | null; parcel_origin: string | null; subcategory: string | null;
+  /** COD fee inside `courier_fee`; 0 when the fee was typed by hand. */
+  cod_fee: number;
   /** In the accounts: not pending, returned or cancelled. */
   counted: boolean;
 };
@@ -33,7 +35,8 @@ export async function listOrders(f: Filter = {}): Promise<Order[]> {
       t.purchase, t.extra, t.sale, t.profit, t.delivery_charge, t.courier, t.courier_fee, t.other_cost, t.cod_amount, t.advance, t.notes,
       t.order_status, t.delivered_on::text delivered_on, t.staff_id, t.shop_id,
       ${commissionSql()}::bigint commission, su.name seller, COALESCE(s.name, 'Unassigned') shop,
-      COALESCE(p.consignment_id, NULLIF(t.consignment_no, '')) consignment_id, p.status parcel_status, p.state parcel_state, sc.name subcategory
+      COALESCE(p.consignment_id, NULLIF(t.consignment_no, '')) consignment_id, p.status parcel_status, p.state parcel_state, p.account parcel_account, p.origin parcel_origin,
+      CASE WHEN p.delivery_fee + p.cod_fee = t.courier_fee THEN p.cod_fee ELSE 0 END cod_fee, sc.name subcategory
     FROM transactions t LEFT JOIN users su ON su.id = t.staff_id LEFT JOIN shops s ON s.id = t.shop_id
       LEFT JOIN parcels p ON p.transaction_id = t.id LEFT JOIN shop_subcategories sc ON sc.id = t.subcategory_id
     WHERE t.deleted_at IS NULL
@@ -52,11 +55,16 @@ export async function listOrders(f: Filter = {}): Promise<Order[]> {
     const status = effectiveStatus(r.order_status);
     const commission = Number(r.commission);
     return {...r, order_no: Number(r.order_no), purchase: Number(r.purchase), extra: Number(r.extra), sale: Number(r.sale),
-      delivery_charge: Number(r.delivery_charge), courier_fee: Number(r.courier_fee), other_cost: Number(r.other_cost), cod: codAmount(Number(r.sale), Number(r.advance), r.cod_amount), advance: Number(r.advance),
+      delivery_charge: Number(r.delivery_charge), courier_fee: Number(r.courier_fee), cod_fee: Number(r.cod_fee), other_cost: Number(r.other_cost), cod: codAmount(Number(r.sale), Number(r.advance), r.cod_amount), advance: Number(r.advance),
       unit_price: r.unit_price == null ? null : Number(r.unit_price),
       status, delivered_on: r.delivered_on ?? (status === 'delivered' ? r.date : null), commission, net: Number(r.profit) - commission, counted: isCounted(status)};
   });
 }
+
+/** The Pathao parcel that still has to be cancelled there when this order is cancelled here. */
+export const liveParcel = (o: Order) => (o.parcel_state === 'booked' && o.consignment_id && !parcelEnded(o.parcel_status) ? {consignment: o.consignment_id, account: o.parcel_account ?? ''} : undefined);
+/** An order from the Pathao app that still needs what only the shop knows. */
+export const needsPrices = (o: Order) => o.parcel_origin === 'pathao' && o.status !== 'cancelled' && o.status !== 'returned' && (!o.purchase || !o.staff_id);
 
 export type Txn = {
   key: string; ref: string; date: string; type: TxnType; category: string; description: string; amount: number;

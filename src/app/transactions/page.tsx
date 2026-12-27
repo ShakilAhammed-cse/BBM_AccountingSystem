@@ -5,6 +5,7 @@ import BulkImport from '@/components/BulkImport';
 import MemoAmount from '@/components/MemoAmount';
 import OrderDetail from '@/components/OrderDetail';
 import {PagePopup, PopupButton, StayForm} from '@/components/Popup';
+import {OpenInPathao} from '@/components/PathaoCancel';
 import StaffSelect from '@/components/StaffSelect';
 import StatusSelect from '@/components/StatusSelect';
 import TransactionForm from '@/components/TransactionForm';
@@ -17,7 +18,7 @@ import {canImport, importOrders} from '@/lib/bulk-import';
 import {sql} from '@/lib/db';
 import {DATE_PRESETS, can, digits, num, shortDate, taka, today} from '@/lib/domain';
 import {STATUS_META, bnDateLong} from '@/lib/format';
-import {listOrders, type Order} from '@/lib/ledger';
+import {listOrders, liveParcel, needsPrices, type Order} from '@/lib/ledger';
 import {memoKeys} from '@/lib/memos';
 import {ORDER_STATUSES, STATUS_LABEL, isOrderStatus, rateText} from '@/lib/order-meta';
 import {setOrderStaff, setOrderStatus} from '@/lib/order-status';
@@ -59,6 +60,7 @@ export default async function Orders({searchParams}: {searchParams: Promise<Quer
   const counted = rows.filter(o => o.counted), shown = rows.slice(0, LIMIT);
   const total = {sale: sum(counted, o => o.sale), purchase: sum(counted, o => o.purchase), extra: sum(counted, extraOf), other: sum(counted, o => o.other_cost), courier: sum(counted, o => o.courier_fee),
     commission: sum(counted, o => o.commission), net: sum(counted, o => o.net), cod: sum(counted, o => o.cod)};
+  const unpriced = rows.filter(needsPrices);
   const counters = rates.map((s: any) => {
     const own = rows.filter(o => o.staff_id === s.id);
     return {...s, confirmed: own.filter(o => o.status !== 'pending').length, delivered: own.filter(o => o.status === 'delivered').length};
@@ -126,6 +128,7 @@ export default async function Orders({searchParams}: {searchParams: Promise<Quer
       {canImport(user) && <PopupButton label="📥 বাল্ক ইমপোর্ট" className={btnGhost} title="📥 বাল্ক ইমপোর্ট" subtitle="এক্সেল বা পুরনো সফটওয়্যার থেকে একসাথে অনেক অর্ডার" wide><BulkImport action={importRows} shop={options.shops[0]?.name ?? ''}/></PopupButton>}
       {!isStaff && <ExcelLinks query="scope=all"/>}</>}/>
     <Notice ok={q.ok} error={q.error}/>
+    {!isStaff && unpriced.length > 0 && <div className="rounded-xl bg-amber-50 px-4 py-2.5 text-sm text-amber-900 ring-1 ring-amber-200"><b>পাঠাও অ্যাপ থেকে আসা {num(unpriced.length)}টি অর্ডারে ক্রয়মূল্য বা স্টাফ বসানো বাকি:</b> {unpriced.slice(0, 12).map(o => `#${o.order_no}`).join(', ')}{unpriced.length > 12 ? ' …' : ''}। ক্রয়মূল্য না বসানো পর্যন্ত লাভ বেশি দেখাবে।</div>}
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
       <Stat label="Selling Price (মোট)" value={taka(total.sale)} sub={`${num(counted.length)}টি অর্ডার`} tone="green" icon="💵"/>
       <Stat label="Purchase Price" value={taka(total.purchase)} tone="amber" icon="📦"/>
@@ -156,7 +159,7 @@ export default async function Orders({searchParams}: {searchParams: Promise<Quer
         <tfoot><tr><td colSpan={7}>মোট (পেন্ডিং, বাতিল ও রিটার্ন বাদে {num(counted.length)}টি)</td><td>{taka(total.purchase)}</td><td>{taka(total.extra + total.courier)}</td><td>{taka(total.other)}</td><td>{taka(total.sale)}</td><td>{taka(total.cod)}</td><td/><td>{taka(total.commission)}</td><td/><td>{taka(total.net)}</td><td/></tr></tfoot>
       </table></div>}
     </Panel>
-    <p className="rounded-xl bg-amber-50 px-4 py-2.5 text-sm text-amber-900 ring-1 ring-amber-200"><b>Net Profit</b> = Selling Price − Purchase Price − Extra Expense − Other Cost − Courier Charge − Staff Commission। Selling Price-এ কাস্টমারের দেওয়া ডেলিভারি চার্জও ধরা আছে।</p>
+    <p className="rounded-xl bg-amber-50 px-4 py-2.5 text-sm text-amber-900 ring-1 ring-amber-200"><b>Net Profit</b> = Selling Price − Purchase Price − Extra Expense − Other Cost − Courier Charge − Staff Commission। পাঠাওয়ের COD ফি Courier Charge-এর মধ্যেই ধরা আছে। Selling Price-এ কাস্টমারের দেওয়া ডেলিভারি চার্জও ধরা আছে।</p>
 
     {counters.length > 0 && <Panel title="স্টাফভিত্তিক কনফার্ম ও ডেলিভারি কাউন্টার" subtitle="উপরের ফিল্টার অনুযায়ী, নিজে থেকে হিসাব হয়">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{counters.map((s: any) => <div key={s.id} className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
@@ -175,16 +178,16 @@ export default async function Orders({searchParams}: {searchParams: Promise<Quer
   function Row({o}: {o: Order}) {
     const small = 'block text-[13px] text-slate-600', none = <span className="text-slate-500">—</span>;
     return <tr className={o.counted ? 'hover:bg-emerald-50/40' : 'opacity-70'}>
-      <td className="font-mono font-bold">#{o.order_no}</td><td>{shortDate(o.date)}</td><td>{o.shop}</td><td>{o.subcategory || none}</td>
+      <td className="font-mono font-bold">#{o.order_no}{o.parcel_origin === 'pathao' && <span className="mt-1 block font-sans"><Chip className="bg-rose-50 text-rose-800 ring-rose-300">পাঠাও অ্যাপ</Chip></span>}</td><td>{shortDate(o.date)}</td><td>{o.shop}</td><td>{o.subcategory || none}</td>
       <td className="font-semibold">{o.customer}<span className={`${small} font-normal`}>{o.phone || '—'}</span></td>
       <td><span className="block max-w-[220px] truncate" title={o.product}>{o.product}</span>{(o.quantity ?? 1) > 1 && <span className={small}>{num(o.quantity)} × {taka(o.unit_price)}</span>}{o.notes && <span className="block max-w-[220px] truncate text-[13px] text-amber-800" title={o.notes}>📝 {o.notes}</span>}</td>
       <td className="font-mono text-sm">{o.consignment_id || none}{o.parcel_state === 'booked' && <Link href={`/transactions/${o.id}`} className="mt-1 block font-sans"><Chip className={TONE_CHIP[eventMeta(o.parcel_status ?? '').tone ?? 'normal']}>{eventMeta(o.parcel_status ?? '').label}</Chip></Link>}</td>
-      <td><MemoAmount kind="purchase" id={o.id} amount={o.purchase} memos={memos}/></td><td><MemoAmount kind="extra" id={o.id} amount={extraOf(o) + o.courier_fee} memos={memos}/>{o.courier_fee > 0 && <span className={small}>কুরিয়ার {taka(o.courier_fee)} সহ</span>}</td><td><MemoAmount kind="other" id={o.id} amount={o.other_cost} memos={memos}/></td>
+      <td><MemoAmount kind="purchase" id={o.id} amount={o.purchase} memos={memos}/>{!o.purchase && needsPrices(o) && <span className="block text-[13px] font-semibold text-amber-800">ক্রয়মূল্য বসান</span>}</td><td><MemoAmount kind="extra" id={o.id} amount={extraOf(o) + o.courier_fee} memos={memos}/>{o.courier_fee > 0 && <span className={small}>কুরিয়ার {taka(o.courier_fee)} সহ</span>}{o.cod_fee > 0 && <span className={small}>(ডেলিভারি {taka(o.courier_fee - o.cod_fee)} + COD ফি {taka(o.cod_fee)})</span>}</td><td><MemoAmount kind="other" id={o.id} amount={o.other_cost} memos={memos}/></td>
       <td className="font-bold text-emerald-700">{taka(o.sale)}{o.delivery_charge > 0 && <span className={`${small} font-normal`}>ডেলিভারি {taka(o.delivery_charge)} সহ</span>}</td>
       <td className="font-semibold text-sky-700">{taka(o.cod)}{o.advance > 0 && <span className={`${small} font-normal`}>অগ্রিম {taka(o.advance)}</span>}</td>
       <td>{canEdit ? <StaffSelect id={o.id} value={o.staff_id} name={o.seller} staff={options.staff.map(({id, name}) => ({id, name}))} action={changeStaff}/> : o.seller || <span className="text-slate-600">নির্ধারিত নয়</span>}</td>
       <td className="text-rose-600">{taka(o.commission)}</td>
-      <td>{canEdit ? <StatusSelect id={o.id} value={o.status} action={changeStatus}/> : <Chip className={STATUS_META[o.status].chip}>{STATUS_LABEL[o.status]}</Chip>}{o.delivered_on && <span className={small}>{shortDate(o.delivered_on)}</span>}</td>
+      <td>{canEdit ? <StatusSelect id={o.id} value={o.status} action={changeStatus} parcel={liveParcel(o)}/> : <Chip className={STATUS_META[o.status].chip}>{STATUS_LABEL[o.status]}</Chip>}{o.status === 'cancelled' && liveParcel(o) && <span className="mt-1 block text-[13px] font-semibold text-rose-700">⚠️ পাঠাওয়ে ক্যানসেল বাকি<OpenInPathao parcel={liveParcel(o)!} className="block text-sky-700 underline"/></span>}{o.delivered_on && <span className={small}>{shortDate(o.delivered_on)}</span>}</td>
       <td className={`font-extrabold ${o.net < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>{taka(o.net)}</td>
       <td><div className="actions"><Link scroll={false} prefetch={false} className="btn secondary" href={listPath(q, {track: o.id})}>🚚 Track</Link>
         {canEdit && o.parcel_state !== 'booked' && (o.parcel_state || o.status === 'pending' || o.status === 'confirmed') && <Link prefetch={false} className="btn secondary" href={`/transactions/${o.id}`}>🛵 পাঠাও</Link>}

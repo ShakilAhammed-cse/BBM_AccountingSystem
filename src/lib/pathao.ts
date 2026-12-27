@@ -85,6 +85,24 @@ export async function parcelInfo(account: string, consignmentId: string): Promis
   if (!data || typeof data !== 'object') throw new PathaoError('পাঠাও পার্সেলের তথ্য দেয়নি', false);
   return data;
 }
+export type ParcelDetails = {
+  delivery: number | null; codFee: number | null; collect: number | null; isReturn: boolean; customer: string; phone: string; address: string; product: string; quantity: number; grams: number | null; note: string; merchantOrderId: string;
+};
+/** Everything Pathao knows about one parcel: its charges, customer and goods. Not in Pathao's published API, so callers must manage without it. */
+export async function parcelDetails(account: string, consignmentId: string): Promise<ParcelDetails> {
+  const {data: d} = await call(account, `/aladdin/api/v1/orders/${encodeURIComponent(consignmentId)}`);
+  if (!d || typeof d !== 'object' || String(d.order_consignment_id ?? '') !== consignmentId) throw new PathaoError('পাঠাও পার্সেলের তথ্য দেয়নি', false);
+  const text = (v: unknown, max: number) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim().slice(0, max) : '');
+  const codFee = takaToPaisa(d.cod_fee), total = takaToPaisa(d.total_fee), grams = Math.round(Number(d.total_weight) * 1000), quantity = Number(d.item_quantity);
+  return {
+    // The total also holds discounts and additional charges, so everything except the COD fee counts as delivery.
+    delivery: total != null && codFee != null && total >= codFee ? total - codFee : takaToPaisa(d.delivery_fee), codFee,
+    collect: takaToPaisa(d.order_amount), isReturn: d.order_type_id != null && Number(d.order_type_id) !== 1,
+    customer: text(d.recipient_name, 100), phone: text(d.recipient_phone, 20), address: text(d.recipient_address, 300), product: text(d.item_description, 500) || text(d.order_description, 500),
+    quantity: Number.isInteger(quantity) && quantity > 0 && quantity < 1e6 ? quantity : 1, grams: grams >= 500 && grams <= 10000 ? grams : null,
+    note: text(d.delivery_instruction, 300), merchantOrderId: text(d.merchant_order_id, 60),
+  };
+}
 export async function listStores(account: string): Promise<{id: number; name: string; address: string}[]> {
   const {data} = await call(account, '/aladdin/api/v1/stores');
   const rows: Json[] = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [];

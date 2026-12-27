@@ -4,7 +4,7 @@ import {useEffect, useRef, useState, useTransition, type ReactNode} from 'react'
 
 type Frame = {title: string; subtitle?: string; wide?: boolean; children: ReactNode};
 
-function Dialog({title, subtitle, wide, children, open, onClose, keep}: Frame & {open: boolean; onClose: () => void; keep?: boolean}) {
+export function Dialog({title, subtitle, wide, children, open, onClose, keep}: Frame & {open: boolean; onClose: () => void; keep?: boolean}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;

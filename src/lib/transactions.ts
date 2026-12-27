@@ -76,8 +76,11 @@ export async function createTransaction(fd:FormData,user:User){const v=await bui
 export async function updateTransaction(id:string,fd:FormData,user:User){const old=(await sql`SELECT *,date::text date,delivered_on::text delivered_on FROM transactions WHERE id=${id} AND deleted_at IS NULL`)[0];if(!old)throw Error('লেনদেন পাওয়া যায়নি');const v=await builtins(fd,user);const shop=shopId(fd);const custom=await validateTransactionFields(fd,user,(old.custom||{}) as Record<string,unknown>);const allowed=user.role==='staff'?await sql`SELECT 1 FROM shops s JOIN shop_staff ss ON ss.shop_id=s.id WHERE s.id=${shop} AND s.active=true AND ss.user_id=${user.id}`:await sql`SELECT 1 FROM shops WHERE id=${shop} AND (active=true OR id=${old.shop_id})`;if(!allowed.length)throw Error('এই দোকানে আপনার অনুমতি নেই');
   const pick=await pickup(fd,shop);
   const oldStatus:OrderStatus=effectiveStatus(old.order_status);
+  // Pathao may have moved the order while the form was open: what the person did not change keeps its newest value.
+  const seenFee=str(fd,'seen_courier_fee'),oldFee=Number(old.courier_fee);
+  if(seenFee&&Math.round(Number(seenFee)*100)===v.courier_fee&&v.courier_fee!==oldFee){v.extra+=oldFee-v.courier_fee;v.courier_fee=oldFee}
   const staff=(await sellingStaff(fd,user,false))??old.staff_id??null;
-  const requested=requestedStatus(fd,user,oldStatus);
+  const picked=requestedStatus(fd,user,oldStatus),requested=picked===str(fd,'seen_status')?oldStatus:picked;
   // An old order with no saved status stays NULL unless its status really changes.
   const status=requested===oldStatus?old.order_status:requested;
   const oldManual=old.commission_manual==null?null:Number(old.commission_manual),manual=manualCommission(fd,user,staff,oldManual);
@@ -103,7 +106,7 @@ export async function orderFormOptions(user:User){
 
 /** One order with every choice its edit form needs, including a shop or staff member that is switched off now. */
 export async function editOptions(id:string,user:User){
-  const [row]=await sql`SELECT *,date::text date,delivered_on::text delivered_on FROM transactions WHERE id=${id} AND deleted_at IS NULL`;
+  const [row]=await sql`SELECT t.*,t.date::text date,t.delivered_on::text delivered_on,p.consignment_id parcel_consignment,p.account parcel_account,p.status parcel_status FROM transactions t LEFT JOIN parcels p ON p.transaction_id=t.id AND p.state='booked' WHERE t.id=${id} AND t.deleted_at IS NULL`;
   if(!row)return null;
   const products=(await sql`SELECT name FROM products WHERE active=true ORDER BY name`).map((p:any)=>String(p.name));
   const shops=(await sql`SELECT id,name FROM shops WHERE active=true OR id=${row.shop_id} ORDER BY name`) as unknown as {id:string;name:string}[];
