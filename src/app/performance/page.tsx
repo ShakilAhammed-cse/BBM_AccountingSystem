@@ -7,7 +7,7 @@ import {RangeFilter} from '@/components/ledger-ui';
 import {Empty, MiniBar, PageHeader, Panel, Stat, Td, Th} from '@/components/ui';
 import {sum} from '@/lib/agg';
 import {requireUser} from '@/lib/auth';
-import {addDays, monthBounds, monthLabel, num, taka, today} from '@/lib/domain';
+import {addDays, monthBounds, monthLabel, num, taka, today, usd} from '@/lib/domain';
 import {bnDate, bnShortDate} from '@/lib/format';
 import {conversion, rateText} from '@/lib/order-meta';
 import {rangeFrom, type Query} from '@/lib/pages';
@@ -24,7 +24,7 @@ export default async function Performance({searchParams}: {searchParams: Promise
   const isMonth = range === 'this_month' || range === 'last_month' || (from === whole.start && to === addDays(whole.end, -1));
   const label = isMonth ? monthLabel(month) : `${f ? bnDate(from) : 'শুরু'} – ${bnDate(to)}`;
   // Staff only ever see their own row.
-  const mine = user.role === 'staff' ? user.id : undefined, end = addDays(to, 1);
+  const mine = user.role === 'staff' ? user.id : undefined, cost = !mine, end = addDays(to, 1);
   const rows = await staffPerformance(from, end, mine), days = await staffDays(from, end, mine);
   const person = rows.find(r => r.id === raw.staff) ?? rows[0];
   const period = range ? `range=${range}` : `from=${f}&to=${t}`;
@@ -35,10 +35,10 @@ export default async function Performance({searchParams}: {searchParams: Promise
     <PageHeader title="স্টাফ সেকশন" subtitle="Staff Performance Chart ও প্রত্যেক স্টাফের দৈনিক শিট। কল রিসিভ, কনফার্ম ও ডেলিভারি। কমিশন শুধু ডেলিভার্ড অর্ডারে যোগ হয়।" badge={label}/>
     <RangeFilter path="/performance" range={range} from={f} to={t}/>
     <section className="space-y-3"><h2 className="text-xl font-extrabold">📊 Staff Performance Chart{isMonth ? ' (Monthly)' : ''} — {label}</h2>
-      <StaffPerformanceTable rows={rows} month={month} label={label}/></section>
+      <StaffPerformanceTable rows={rows} month={month} label={label} cost={cost}/></section>
     <section id="sheet" className="scroll-mt-20 space-y-3"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-extrabold">📋 Staff: {person?.name ?? '—'} ({monthLabel(month)})</h2><Link className="btn secondary" href="/calls">☎️ কল এন্ট্রি</Link></div>
       {rows.length > 1 && <nav className="flex flex-wrap gap-2" aria-label="স্টাফ বাছাই">{rows.map(r => <Link key={r.id} scroll={false} href={`/performance?${period}&staff=${r.id}#sheet`} aria-current={r.id === person?.id ? 'true' : undefined} className={`btn ${r.id === person?.id ? '' : 'secondary'}`}>{r.name}</Link>)}</nav>}
-      {person ? <StaffSheetTable staffId={person.id} month={month}/> : <Empty text="কোনো স্টাফ নেই"/>}</section>
+      {person ? <StaffSheetTable staffId={person.id} month={month} cost={cost}/> : <Empty text="কোনো স্টাফ নেই"/>}</section>
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
       <Stat label="মোট কল" value={num(total('calls'))} tone="blue" icon="📞"/>
       <Stat label="কনফার্ম অর্ডার" value={num(total('confirmed'))} sub={`কনভার্সন ${conversion(total('confirmed'), total('calls'))}`} tone="indigo" icon="✅"/>
@@ -54,7 +54,7 @@ export default async function Performance({searchParams}: {searchParams: Promise
       <div className="flex items-start justify-between gap-2"><div><Link className="link" href={`/staff-sheet?month=${month}&staff=${r.id}`}>{r.name}</Link><p className="text-[13px] text-slate-600">{r.job_title || r.role} • {rateText(r.commission_type, r.commission_rate)}</p></div><b className="text-rose-600">{taka(r.commission)}</b></div>
       <div className="my-3 grid grid-cols-4 gap-2 text-center text-[13px] text-slate-600">{([['কল', r.calls], ['কনফার্ম', r.confirmed], ['ডেলিভার্ড', r.delivered], ['ফেরত', r.returned]] as const).map(([l, v]) => <span key={l}><b className="block text-base text-slate-800">{num(v)}</b>{l}</span>)}</div>
       <MiniBar value={Number(r.delivered)} max={best}/></div>)}</div>
-    <Panel title="প্রতিদিনের কাজ" subtitle="সর্বশেষ দিন উপরে" bodyClass="!px-0">{!days.length ? <Empty text="এই সময়ে কোনো কাজ নেই"/> : <div className="scroll-hint max-h-[520px] overflow-auto"><table className="min-w-full"><thead className="sticky top-0 bg-slate-50"><tr><Th>তারিখ</Th><Th>স্টাফ</Th><Th>কল</Th><Th>কনফার্ম</Th><Th>ডেলিভার্ড</Th><Th>কনভার্সন</Th><Th>কমিশন</Th><Th>বিক্রয়</Th></tr></thead>
-      <tbody className="divide-y divide-slate-100">{days.slice(0, 500).map(d => <tr key={d.date + d.user_id}><Td>{bnShortDate(d.date)}</Td><Td className="font-semibold">{d.name}</Td><Td>{num(d.calls)}</Td><Td>{num(d.confirmed)}</Td><Td>{num(d.delivered)}</Td><Td>{conversion(Number(d.confirmed), Number(d.calls))}</Td><Td>{taka(d.commission)}</Td><Td>{taka(d.revenue)}</Td></tr>)}</tbody></table></div>}</Panel>
+    <Panel title="প্রতিদিনের কাজ" subtitle="সর্বশেষ দিন উপরে" bodyClass="!px-0">{!days.length ? <Empty text="এই সময়ে কোনো কাজ নেই"/> : <div className="scroll-hint max-h-[520px] overflow-auto"><table className="min-w-full"><thead className="sticky top-0 bg-slate-50"><tr><Th>তারিখ</Th><Th>স্টাফ</Th><Th>কল</Th>{cost && <Th>ডলার কস্ট</Th>}<Th>কনফার্ম</Th><Th>ডেলিভার্ড</Th><Th>কনভার্সন</Th><Th>কমিশন</Th><Th>বিক্রয়</Th></tr></thead>
+      <tbody className="divide-y divide-slate-100">{days.slice(0, 500).map(d => <tr key={d.date + d.user_id}><Td>{bnShortDate(d.date)}</Td><Td className="font-semibold">{d.name}</Td><Td>{num(d.calls)}</Td>{cost && <Td>{usd(d.dollar_cost)}</Td>}<Td>{num(d.confirmed)}</Td><Td>{num(d.delivered)}</Td><Td>{conversion(Number(d.confirmed), Number(d.calls))}</Td><Td>{taka(d.commission)}</Td><Td>{taka(d.revenue)}</Td></tr>)}</tbody></table></div>}</Panel>
   </div></AppShell>;
 }

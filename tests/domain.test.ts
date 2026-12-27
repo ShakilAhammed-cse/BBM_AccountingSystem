@@ -31,3 +31,5 @@ test('import works with tabs and without a header',()=>{const {rows,errors}=pars
 test('names differing only in capitals are never guessed',()=>{const l=[{name:'Motobex'},{name:'MotoBex'},{name:'National Palace'}];assert.equal(byName(l,'MotoBex')?.name,'MotoBex');assert.equal(byName(l,'motobex'),undefined);assert.equal(byName(l,'national palace')?.name,'National Palace')});
 test('typed COD wins over sale minus advance',()=>{assert.equal(cod(100000,20000),80000);assert.equal(cod(100000,20000,50000),50000);assert.equal(cod(100000,20000,0),0)});
 test('six and twelve month ranges',()=>{assert.deepEqual(presetRange('6m','2026-03-15'),{from:'2025-10-01',to:'2026-03-15'});assert.deepEqual(presetRange('12m','2026-12-24'),{from:'2026-01-01',to:'2026-12-24'})});
+import {dollars,usd} from '../src/lib/domain';
+test('dollar cost is kept in cents',()=>{assert.equal(dollars('12.5'),1250);assert.equal(dollars('$ ১,২৩৪.০৫'),123405);assert.equal(dollars('0'),0);assert.equal(dollars('  '),null);for(const bad of ['-5','1.234','abc','1.'])assert.throws(()=>dollars(bad),/ডলার/);assert.equal(usd(1250),'$ 12.50');assert.equal(usd('123400'),'$ 1,234');assert.equal(usd(null),'$ 0')});

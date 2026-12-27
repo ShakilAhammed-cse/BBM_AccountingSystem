@@ -17,6 +17,7 @@ try {
     await tx.unsafe(await readFile(new URL('../db/returns-cash.sql', import.meta.url), 'utf8'));
     await tx.unsafe(await readFile(new URL('../db/memos.sql', import.meta.url), 'utf8'));
     await tx.unsafe(await readFile(new URL('../db/pathao-sync.sql', import.meta.url), 'utf8'));
+    await tx.unsafe(await readFile(new URL('../db/dollar-cost.sql', import.meta.url), 'utf8'));
   });
   console.log('Schema migration complete.');
 } finally {

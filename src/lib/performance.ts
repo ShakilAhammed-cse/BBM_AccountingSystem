@@ -14,7 +14,7 @@ export type StaffPerformance = {
   id: string; name: string; role: string; active: boolean;
   commission_type: string; commission_rate: number;
   job_title: string; phone: string;
-  calls: number; confirmed: number; delivered: number; pending: number; returned: number; commission: number; revenue: number;
+  calls: number; dollar_cost: number; confirmed: number; delivered: number; pending: number; returned: number; commission: number; revenue: number;
 };
 
 export async function staffPerformance(start: string, endExclusive: string, onlyUserId?: string): Promise<StaffPerformance[]> {
@@ -31,11 +31,11 @@ export async function staffPerformance(start: string, endExclusive: string, only
       WHERE t.deleted_at IS NULL AND t.staff_id IS NOT NULL AND t.date >= ${start} AND t.date < ${endExclusive}
       GROUP BY t.staff_id
     ), c AS (
-      SELECT user_id, sum(calls)::int calls FROM call_logs
+      SELECT user_id, sum(calls)::int calls, sum(dollar_cost)::bigint dollar_cost FROM call_logs
       WHERE date >= ${start} AND date < ${endExclusive} GROUP BY user_id
     )
     SELECT u.id, u.name, u.role, u.active, u.commission_type, u.commission_rate, u.job_title, u.phone,
-      COALESCE(c.calls, 0) calls, COALESCE(o.confirmed, 0) confirmed, COALESCE(o.delivered, 0) delivered,
+      COALESCE(c.calls, 0) calls, COALESCE(c.dollar_cost, 0)::bigint dollar_cost, COALESCE(o.confirmed, 0) confirmed, COALESCE(o.delivered, 0) delivered,
       COALESCE(o.pending, 0) pending, COALESCE(o.returned, 0) returned, COALESCE(o.commission, 0)::bigint commission, COALESCE(o.revenue, 0)::bigint revenue
     FROM users u LEFT JOIN o ON o.staff_id = u.id LEFT JOIN c ON c.user_id = u.id
     WHERE ((u.active AND u.role IN ('admin', 'staff')) OR o.staff_id IS NOT NULL OR c.user_id IS NOT NULL)
@@ -44,7 +44,7 @@ export async function staffPerformance(start: string, endExclusive: string, only
   return rows as unknown as StaffPerformance[];
 }
 
-export type DailyPerformance = {date: string; calls: number | null; confirmed: number; delivered: number; returned: number; commission: number};
+export type DailyPerformance = {date: string; calls: number | null; dollar_cost: number | null; confirmed: number; delivered: number; returned: number; commission: number};
 
 /** One staff member, one row per day that has a call log entry or an order. */
 export async function dailyPerformance(userId: string, start: string, endExclusive: string): Promise<DailyPerformance[]> {
@@ -58,17 +58,17 @@ export async function dailyPerformance(userId: string, start: string, endExclusi
       WHERE t.deleted_at IS NULL AND t.staff_id = ${userId} AND t.date >= ${start} AND t.date < ${endExclusive}
       GROUP BY t.date
     ), c AS (
-      SELECT date, sum(calls)::int calls FROM call_logs
+      SELECT date, sum(calls)::int calls, sum(dollar_cost)::bigint dollar_cost FROM call_logs
       WHERE user_id = ${userId} AND date >= ${start} AND date < ${endExclusive} GROUP BY date
     )
-    SELECT COALESCE(o.date, c.date)::text date, c.calls, COALESCE(o.confirmed, 0) confirmed,
+    SELECT COALESCE(o.date, c.date)::text date, c.calls, c.dollar_cost, COALESCE(o.confirmed, 0) confirmed,
       COALESCE(o.delivered, 0) delivered, COALESCE(o.returned, 0) returned, COALESCE(o.commission, 0)::bigint commission
     FROM o FULL OUTER JOIN c ON c.date = o.date
     ORDER BY 1`;
   return rows as unknown as DailyPerformance[];
 }
 
-export type StaffDay = {date: string; user_id: string; name: string; calls: number; confirmed: number; delivered: number; commission: number; revenue: number};
+export type StaffDay = {date: string; user_id: string; name: string; calls: number; dollar_cost: number; confirmed: number; delivered: number; commission: number; revenue: number};
 
 /** Every staff member's activity per day, newest day first. */
 export async function staffDays(start: string, endExclusive: string, onlyUserId?: string): Promise<StaffDay[]> {
@@ -82,9 +82,9 @@ export async function staffDays(start: string, endExclusive: string, onlyUserId?
       WHERE t.deleted_at IS NULL AND t.staff_id IS NOT NULL AND t.date >= ${start} AND t.date < ${endExclusive}
       GROUP BY t.date, t.staff_id
     ), c AS (
-      SELECT date, user_id, calls FROM call_logs WHERE date >= ${start} AND date < ${endExclusive}
+      SELECT date, user_id, calls, dollar_cost FROM call_logs WHERE date >= ${start} AND date < ${endExclusive}
     )
-    SELECT COALESCE(o.date, c.date)::text date, u.id user_id, u.name, COALESCE(c.calls, 0) calls,
+    SELECT COALESCE(o.date, c.date)::text date, u.id user_id, u.name, COALESCE(c.calls, 0) calls, COALESCE(c.dollar_cost, 0)::bigint dollar_cost,
       COALESCE(o.confirmed, 0) confirmed, COALESCE(o.delivered, 0) delivered,
       COALESCE(o.commission, 0)::bigint commission, COALESCE(o.revenue, 0)::bigint revenue
     FROM o FULL OUTER JOIN c ON c.date = o.date AND c.user_id = o.user_id

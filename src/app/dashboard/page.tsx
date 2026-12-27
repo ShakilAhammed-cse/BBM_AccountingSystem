@@ -79,7 +79,7 @@ export default async function Dashboard({searchParams}: {searchParams: Promise<Q
       <Panel title="টপ প্রোডাক্ট" subtitle="গত ৩০ দিন"><HBarChart color="#6366f1" data={products.map(p => ({name: p.name, value: p.amount}))}/></Panel>
     </div>
 
-    <div><div className="section-title"><h2>Staff Performance Chart (এই মাস)</h2><More href="/performance">বিস্তারিত</More></div><StaffPerformanceTable rows={perf} month={month}/></div>
+    <div><div className="section-title"><h2>Staff Performance Chart (এই মাস)</h2><More href="/performance">বিস্তারিত</More></div><StaffPerformanceTable rows={perf} month={month} cost={!isStaff}/></div>
 
     {pay && <Panel title="স্টাফ বেতন ও হাজিরা (চলতি মাস)" action={<More href="/salaries">বেতন ম্যানেজমেন্ট</More>} bodyClass="!px-0"><div className="overflow-x-auto"><table className="min-w-full">
       <thead className="bg-slate-50"><tr><Th>স্টাফ</Th><Th>মূল বেতন</Th><Th>উপস্থিত</Th><Th>ছুটি</Th><Th>অনুপস্থিত</Th><Th>বোনাস / কর্তন / অগ্রিম</Th><Th>কমিশন</Th><Th>মোট প্রদেয়</Th><Th>স্ট্যাটাস</Th></tr></thead>

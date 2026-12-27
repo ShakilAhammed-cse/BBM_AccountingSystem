@@ -5,28 +5,28 @@ import {FilterForm} from '@/components/controls';
 import {Empty, Field, MiniBar, Notice, PageHeader, Panel, Stat, Td, Th, btnPrimary, inputCls} from '@/components/ui';
 import {sum} from '@/lib/agg';
 import {requireUser} from '@/lib/auth';
-import {currentMonth, monthBounds, monthDays, num, taka} from '@/lib/domain';
+import {currentMonth, monthBounds, monthDays, num, taka, usd} from '@/lib/domain';
 import {bnDateLong, bnMonthLabel, bnShortDate, pct} from '@/lib/format';
 import {finish, idParam, type Query} from '@/lib/pages';
 import {canManageRates, staffDays, staffPerformance} from '@/lib/performance';
 import {isMonth, saveTargets, targetsFor} from '@/lib/targets';
 
-type Counts = {calls: number; confirmed: number; delivered: number; commission: number};
-const totals = (rows: Counts[]): Counts => ({calls: sum(rows, r => Number(r.calls)), confirmed: sum(rows, r => Number(r.confirmed)), delivered: sum(rows, r => Number(r.delivered)), commission: sum(rows, r => Number(r.commission))});
+type Counts = {calls: number; dollar_cost: number; confirmed: number; delivered: number; commission: number};
+const totals = (rows: Counts[]): Counts => ({calls: sum(rows, r => Number(r.calls)), dollar_cost: sum(rows, r => Number(r.dollar_cost)), confirmed: sum(rows, r => Number(r.confirmed)), delivered: sum(rows, r => Number(r.delivered)), commission: sum(rows, r => Number(r.commission))});
 const rate = (part: number, whole: number) => (whole ? pct((part / whole) * 100) : '—');
 const tone = (part: number, whole: number) => { const v = whole ? (part / whole) * 100 : -1; return v < 0 ? 'text-slate-600' : v >= 30 ? 'text-emerald-700' : v >= 15 ? 'text-amber-700' : 'text-rose-700'; };
 
 /** The paper charts for one month: everyone by date, one person by day, and targets. */
 export default async function PerformanceChart({searchParams}: {searchParams: Promise<Query>}) {
   const user = await requireUser(), q = await searchParams, month = isMonth(q.month) ? q.month : currentMonth();
-  const {start, end} = monthBounds(month), mine = user.role === 'staff' ? user.id : undefined, canSet = canManageRates(user);
+  const {start, end} = monthBounds(month), mine = user.role === 'staff' ? user.id : undefined, cost = !mine, canSet = canManageRates(user);
   const people = await staffPerformance(start, end, mine), days = (await staffDays(start, end, mine)).sort((a, b) => a.date.localeCompare(b.date)), targets = await targetsFor(month);
   const only = people.find(p => p.id === idParam(q.who)), person = people.find(p => p.id === idParam(q.staff)) ?? only ?? people[0], empty = q.empty === '1';
   const shownDays = only ? days.filter(d => d.user_id === only.id) : days, dates = [...new Set(shownDays.map(d => d.date))];
   const own = new Map(days.filter(d => d.user_id === person?.id).map(d => [d.date, d]));
-  const sheet = monthDays(month).map(date => ({date, calls: 0, confirmed: 0, delivered: 0, commission: 0, ...own.get(date)}));
+  const sheet = monthDays(month).map(date => ({date, calls: 0, dollar_cost: 0, confirmed: 0, delivered: 0, commission: 0, ...own.get(date)}));
   const all = totals(people), goal = person && targets.get(person.id), chart = totals(shownDays);
-  const cells = (t: Counts) => <><Td className="font-semibold text-sky-700">{num(t.calls)}</Td><Td className="font-semibold text-indigo-700">{num(t.confirmed)}</Td><Td className="font-bold text-emerald-700">{num(t.delivered)}</Td><Td className={`font-bold ${tone(Number(t.confirmed), Number(t.calls))}`}>{rate(Number(t.confirmed), Number(t.calls))}</Td><Td className="font-semibold text-rose-600">{Number(t.commission) ? taka(t.commission) : '—'}</Td></>;
+  const cells = (t: Counts) => <><Td className="font-semibold text-sky-700">{num(t.calls)}</Td>{cost && <Td className="font-semibold text-amber-700">{Number(t.dollar_cost) ? usd(t.dollar_cost) : '—'}</Td>}<Td className="font-semibold text-indigo-700">{num(t.confirmed)}</Td><Td className="font-bold text-emerald-700">{num(t.delivered)}</Td><Td className={`font-bold ${tone(Number(t.confirmed), Number(t.calls))}`}>{rate(Number(t.confirmed), Number(t.calls))}</Td><Td className="font-semibold text-rose-600">{Number(t.commission) ? taka(t.commission) : '—'}</Td></>;
   const staffOptions = people.map(p => <option key={p.id} value={p.id}>{p.name}</option>);
 
   async function save(fd: FormData) {
@@ -50,7 +50,7 @@ export default async function PerformanceChart({searchParams}: {searchParams: Pr
     </div>
 
     <Panel title="১. স্টাফ পারফরম্যান্স চার্ট (মাসিক)" subtitle={only ? only.name : 'সব স্টাফ, তারিখ অনুযায়ী'} bodyClass="!px-0 !pb-0">{!dates.length ? <Empty text="এই মাসে কোনো কাজ নেই"/> : <div className="scroll-hint max-h-[620px] overflow-auto"><table className="min-w-full">
-      <thead className="sticky top-0 z-10 bg-slate-50"><tr><Th>তারিখ</Th><Th>স্টাফের নাম</Th><Th>রিসিভ করা কল</Th><Th>কনফার্ম অর্ডার</Th><Th>ডেলিভার্ড অর্ডার</Th><Th>কল/অর্ডার কনভার্সন</Th><Th>কমিশন</Th></tr></thead>
+      <thead className="sticky top-0 z-10 bg-slate-50"><tr><Th>তারিখ</Th><Th>স্টাফের নাম</Th><Th>রিসিভ করা কল</Th>{cost && <Th>ডলার কস্ট</Th>}<Th>কনফার্ম অর্ডার</Th><Th>ডেলিভার্ড অর্ডার</Th><Th>কল/অর্ডার কনভার্সন</Th><Th>কমিশন</Th></tr></thead>
       <tbody className="divide-y divide-slate-100">{dates.map(date => { const rows = shownDays.filter(d => d.date === date); return <Fragment key={date}>
         {!only && <tr className="bg-slate-50"><Td className="font-bold text-slate-800">{bnDateLong(date)}</Td><Td className="text-[13px] font-bold text-slate-600">দিনের মোট ({num(rows.length)} জন)</Td>{cells(totals(rows))}</tr>}
         {rows.map(r => <tr key={r.user_id} className="hover:bg-emerald-50/40"><Td className="text-slate-600">{only ? bnDateLong(date) : `↳ ${bnShortDate(date)}`}</Td><Td className="font-semibold text-slate-800">{r.name}</Td>{cells(r)}</tr>)}</Fragment>; })}</tbody>
@@ -58,9 +58,9 @@ export default async function PerformanceChart({searchParams}: {searchParams: Pr
 
     {person && <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
       <Panel title={`২. স্টাফ দৈনিক চার্ট — ${person.name}`} subtitle={bnMonthLabel(month)} bodyClass="!px-0 !pb-0"><div className="scroll-hint max-h-[560px] overflow-auto"><table className="min-w-full">
-        <thead className="sticky top-0 z-10 bg-slate-50"><tr><Th>তারিখ</Th><Th>মোট রিসিভ করা কল</Th><Th>কনফার্ম অর্ডার</Th><Th>ডেলিভার্ড অর্ডার</Th><Th>কনভার্সন</Th><Th>কমিশন</Th></tr></thead>
+        <thead className="sticky top-0 z-10 bg-slate-50"><tr><Th>তারিখ</Th><Th>মোট রিসিভ করা কল</Th>{cost && <Th>ডলার কস্ট</Th>}<Th>কনফার্ম অর্ডার</Th><Th>ডেলিভার্ড অর্ডার</Th><Th>কনভার্সন</Th><Th>কমিশন</Th></tr></thead>
         <tbody className="divide-y divide-slate-100">{sheet.filter(d => empty || own.has(d.date)).map(d => <tr key={d.date} className="hover:bg-emerald-50/40"><Td className="font-semibold">{bnDateLong(d.date)}</Td>{cells(d)}</tr>)}
-          {!empty && !own.size && <tr><td colSpan={6}><Empty text="এই মাসে এই স্টাফের কোনো কাজ নেই"/></td></tr>}</tbody>
+          {!empty && !own.size && <tr><td colSpan={cost ? 7 : 6}><Empty text="এই মাসে এই স্টাফের কোনো কাজ নেই"/></td></tr>}</tbody>
         <tfoot className="bg-emerald-50 font-extrabold"><tr><Td>মোট</Td>{cells(person)}</tr></tfoot></table></div></Panel>
       <div className="space-y-4">
         <Panel title={`${person.name} — সারসংক্ষেপ`} subtitle={person.job_title || person.role}><div className="space-y-3">{([['রিসিভ করা কল', person.calls, goal?.calls, 'bg-sky-500'], ['কনফার্ম অর্ডার', person.confirmed, goal?.orders, 'bg-indigo-500'], ['ডেলিভার্ড অর্ডার', person.delivered, goal?.deliveries, 'bg-emerald-500']] as const).map(([l, v, g, c]) => <div key={l}>

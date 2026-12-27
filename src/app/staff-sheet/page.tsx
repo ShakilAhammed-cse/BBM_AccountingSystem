@@ -21,6 +21,6 @@ export default async function StaffSheet({searchParams}:{searchParams:Promise<Re
       <input type="month" name="month" defaultValue={month}/><button className="btn">দেখুন</button>
     </form>
     {person&&<p className="muted">{monthLabel(month)} · কমিশন রেট: {rateText(person.commission_type,person.commission_rate)}</p>}
-    {person&&<StaffSheetTable staffId={person.id} month={month}/>}
+    {person&&<StaffSheetTable staffId={person.id} month={month} cost={user.role!=='staff'}/>}
   </AppShell>;
 }

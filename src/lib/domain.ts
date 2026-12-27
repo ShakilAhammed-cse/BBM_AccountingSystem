@@ -4,6 +4,10 @@ export function digits(value:unknown):string {return String(value??'').replace(/
 export function money(value:unknown):number {const s=digits(value).trim();if(!/^\d{1,10}(\.\d{1,2})?$/.test(s)) throw Error('টাকার পরিমাণ সঠিকভাবে লিখুন (সর্বোচ্চ দুই দশমিক)');const [a,b='']=s.split('.'); const n=Number(a)*100+Number(b.padEnd(2,'0'));if(n>999999999999)throw Error('পরিমাণ সীমার বাইরে');return n;}
 /** Paisa to "৳ 1,23,456"; paisa are shown only when there are any. */
 export const taka=(paisa:number|string|null|undefined)=>{const v=Number(paisa??0)/100;const whole=Number.isInteger(v);return `${v<0?'-':''}৳ ${new Intl.NumberFormat('en-IN',{minimumFractionDigits:whole?0:2,maximumFractionDigits:2}).format(Math.abs(v))}`;};
+/** US cents to "$ 12.50". */
+export const usd=(cents:number|string|null|undefined)=>{const v=Number(cents??0)/100;return `$ ${new Intl.NumberFormat('en-US',{minimumFractionDigits:Number.isInteger(v)?0:2,maximumFractionDigits:2}).format(v)}`;};
+/** A typed dollar amount in US cents, or null when the box is left empty. */
+export function dollars(value:unknown):number|null{const s=digits(value).replace(/[$,\s]/g,'');if(!s)return null;if(!/^\d{1,7}(\.\d{1,2})?$/.test(s))throw Error('ডলার কস্ট সঠিকভাবে লিখুন, যেমন: 12.50');const [w,f='']=s.split('.');return Number(w)*100+Number(f.padEnd(2,'0'));}
 export const num=(value:number|string|null|undefined)=>new Intl.NumberFormat('en-IN').format(Math.round(Number(value??0)));
 export const numberBn=num;
 export function can(user:User,permission:string){return user.role==='owner'||(user.role==='admin'&&user.permissions[permission]===true);}
