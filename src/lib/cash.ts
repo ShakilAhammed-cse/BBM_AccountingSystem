@@ -40,15 +40,49 @@ export async function saveCashDay(user: User, fd: FormData) {
   await audit(user.id, old ? 'update' : 'create', 'cash_day', date, old, row);
 }
 
-export async function addCashEntry(user: User, fd: FormData) {
-  manager(user);
+/** What was typed for one cash movement. */
+function entryFields(fd: FormData) {
   const direction = text(fd, 'direction'), title = text(fd, 'title').slice(0, 200), amount = money(text(fd, 'amount'));
   if (direction !== 'in' && direction !== 'out') throw Error('ক্যাশ এসেছে নাকি বের হয়েছে বেছে দিন');
   if (!amount) throw Error('সঠিক টাকার পরিমাণ দিন');
   if (!title) throw Error('কীসের টাকা লিখুন');
-  const [row] = await sql`INSERT INTO cash_entries(date, direction, amount, title, created_by) VALUES (${cashDate(fd)}, ${direction}, ${amount}, ${title}, ${user.id}) RETURNING *`;
+  return {date: cashDate(fd), direction, amount, title};
+}
+
+export async function addCashEntry(user: User, fd: FormData) {
+  manager(user);
+  const {date, direction, amount, title} = entryFields(fd);
+  const [row] = await sql`INSERT INTO cash_entries(date, direction, amount, title, created_by) VALUES (${date}, ${direction}, ${amount}, ${title}, ${user.id}) RETURNING *`;
   await audit(user.id, 'create', 'cash_entry', row.id, undefined, row);
   return {amount, in: direction === 'in'};
+}
+
+export async function updateCashEntry(user: User, fd: FormData) {
+  if (!canDeleteEntries(user)) throw Error('অনুমতি নেই');
+  const id = idParam(text(fd, 'id')), {date, direction, amount, title} = entryFields(fd);
+  const [old] = id ? await sql`SELECT * FROM cash_entries WHERE id = ${id} AND deleted_at IS NULL` : [];
+  if (!old) throw Error('এন্ট্রি পাওয়া যায়নি');
+  const [row] = await sql`UPDATE cash_entries SET date = ${date}, direction = ${direction}, amount = ${amount}, title = ${title} WHERE id = ${id} AND deleted_at IS NULL RETURNING *`;
+  if (!row) throw Error('এন্ট্রি পাওয়া যায়নি');
+  await audit(user.id, 'update', 'cash_entry', id, old, row);
+  return date;
+}
+
+/**
+ * Takes one day out of the cash book: what was typed for it and its own cash entries.
+ * Entries are only hidden and the typed amounts stay in the audit history. Rows of the
+ * expense and sales books are not touched, so a day that has them stays on the list.
+ */
+export async function deleteCashDay(user: User, rawDate: string) {
+  if (!canDeleteEntries(user)) throw Error('অনুমতি নেই');
+  const date = validDate(rawDate);
+  const [day, hidden] = await sql.begin(async db => [
+    (await db`DELETE FROM cash_days WHERE date = ${date} RETURNING *`)[0],
+    [...await db`UPDATE cash_entries SET deleted_at = now() WHERE date = ${date} AND deleted_at IS NULL RETURNING *`],
+  ] as const);
+  if (!day && !hidden.length) throw Error('এই দিনের ক্যাশ আগেই মোছা হয়েছে, অথবা এতে শুধু অন্য খাতার এন্ট্রি আছে');
+  await audit(user.id, 'delete', 'cash_day', date, {day: day ?? null, entries: hidden});
+  return {stays: (await readCash()).lines.some(l => l.date === date)};
 }
 
 /** Hides an entry. The row stays in the database. */
