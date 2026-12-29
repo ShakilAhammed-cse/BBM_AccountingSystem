@@ -3,19 +3,22 @@ import AppShell from '@/components/AppShell';
 import {requireUser} from '@/lib/auth';
 import {sql} from '@/lib/db';
 import {audit} from '@/lib/audit';
-import {addDays,monthDays,digits,dollars,usd,numberBn,shortDate,today,validDate,currentMonth,monthBounds} from '@/lib/domain';
+import {addDays,monthDays,digits,dollars,usd,numberBn,shortDate,today,validDate,currentMonth,monthBounds,monthLabel} from '@/lib/domain';
 import {statusSql} from '@/lib/order-status';
 import {conversion} from '@/lib/order-meta';
 import {redirect} from 'next/navigation';
 
 export default async function CallLog({searchParams}:{searchParams:Promise<Record<string,string|undefined>>}){
   const user=await requireUser();const q=await searchParams;
-  const month=/^\d{4}-\d{2}$/.test(q.month||'')?q.month!:currentMonth();
+  // The calendar sends a full date: "এই দিন দেখুন" shows that day, "পুরো মাস দেখুন" its month. Links use month (and day).
+  let chosen='';try{chosen=q.date?validDate(q.date):''}catch{}
+  const month=chosen?chosen.slice(0,7):/^\d{4}-\d{2}$/.test(q.month||'')?q.month!:currentMonth();
   const whole=monthBounds(month);
   // A day the month does not have (31 in February) shows the whole month.
-  const picked=/^\d{1,2}$/.test(q.day||'')?`${month}-${q.day!.padStart(2,'0')}`:'';
+  const picked=chosen?(q.view==='month'?'':chosen):/^\d{1,2}$/.test(q.day||'')?`${month}-${q.day!.padStart(2,'0')}`:'';
   const day=monthDays(month).includes(picked)?picked:'';
   const start=day||whole.start,end=day?addDays(day,1):whole.end;
+  const boxDate=chosen||day||(month===currentMonth()?today():whole.start);
   const isStaff=user.role==='staff';
   const staffFilter=isStaff?user.id:(q.staff||'');
   const people=isStaff?[{id:user.id,name:user.name}]:await sql`SELECT id,name FROM users WHERE active=true ORDER BY (role='owner'),name`;
@@ -84,7 +87,8 @@ export default async function CallLog({searchParams}:{searchParams:Promise<Recor
       {!isStaff&&<div className="field"><label htmlFor="dollar_cost">ডলার কস্ট ($)</label><input id="dollar_cost" name="dollar_cost" inputMode="decimal" placeholder="যেমন: 12.50"/></div>}
     </div><p className="muted">একই দিনের একই স্টাফের জন্য আবার এন্ট্রি দিলে আগের সংখ্যাটি নতুন সংখ্যা দিয়ে আপডেট হবে।{!isStaff&&' কনফার্মড অর্ডার খালি রাখলে অর্ডার লিস্ট থেকে নিজে গোনা হবে। আগে লেখা অর্ডার বা ডলার কস্ট খালি রাখলে বদলাবে না।'}</p><button className="btn success">সংরক্ষণ করুন</button></form></div>
     <div className="spacer"/>
-    <form className="filters"><input type="month" name="month" defaultValue={month} aria-label="মাস"/><select name="day" aria-label="দিন" defaultValue={day?String(Number(day.slice(8))):''}><option value="">সব দিন</option>{Array.from({length:31},(_,i)=><option key={i} value={i+1}>{i+1} তারিখ</option>)}</select>{!isStaff&&<select name="staff" defaultValue={staffFilter}><option value="">সব স্টাফ</option>{people.map((p:any)=><option key={p.id} value={p.id}>{p.name}</option>)}</select>}<button className="btn secondary">দেখুন</button></form>
+    <form className="filters"><input key={boxDate} type="date" name="date" defaultValue={boxDate} aria-label="তারিখ (দিন, মাস, সাল)"/>{!isStaff&&<select name="staff" defaultValue={staffFilter}><option value="">সব স্টাফ</option>{people.map((p:any)=><option key={p.id} value={p.id}>{p.name}</option>)}</select>}<button className={day?'btn':'btn secondary'}>এই দিন দেখুন</button><button name="view" value="month" className={day?'btn secondary':'btn'}>পুরো মাস দেখুন</button></form>
+    <p className="mb-2 font-semibold">{day?`${shortDate(day)} তারিখের হিসাব`:`${monthLabel(month)} পুরো মাসের হিসাব`}</p>
     <div className="table-wrap"><table><thead><tr><th>তারিখ</th><th>স্টাফের নাম</th><th>মোট কল</th>{!isStaff&&<th>ডলার কস্ট</th>}<th>কনফার্মড অর্ডার</th><th>কনভার্সন রেট</th></tr></thead>
       <tbody>{rows.map((r:any)=><tr key={r.date+r.user_id}><td>{shortDate(r.date)}</td><td>{r.name}</td><td>{r.calls==null?<span className="muted">এন্ট্রি নেই</span>:numberBn(Number(r.calls))}</td>{!isStaff&&<td>{r.dollar_cost==null?'—':usd(r.dollar_cost)}</td>}<td>{numberBn(Number(r.confirmed))}{!isStaff&&r.typed!=null&&Number(r.typed)!==Number(r.listed)&&<form action={useList} className="text-[13px] text-slate-600"><input type="hidden" name="date" value={r.date}/><input type="hidden" name="user_id" value={r.user_id}/>লিস্টে {numberBn(Number(r.listed))} · <button className="py-1 font-semibold underline">লিস্ট থেকে নিন</button></form>}</td><td>{conversion(Number(r.confirmed),Number(r.calls||0))}</td></tr>)}
       {!rows.length&&<tr><td colSpan={isStaff?5:6}>{day?'এই দিনে':'এই মাসে'} কোনো এন্ট্রি নেই।</td></tr>}</tbody>
