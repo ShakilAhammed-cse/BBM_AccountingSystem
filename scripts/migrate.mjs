@@ -20,6 +20,7 @@ try {
     await tx.unsafe(await readFile(new URL('../db/dollar-cost.sql', import.meta.url), 'utf8'));
     await tx.unsafe(await readFile(new URL('../db/staff-delete.sql', import.meta.url), 'utf8'));
     await tx.unsafe(await readFile(new URL('../db/call-orders.sql', import.meta.url), 'utf8'));
+    await tx.unsafe(await readFile(new URL('../db/old-data.sql', import.meta.url), 'utf8'));
   });
   console.log('Schema migration complete.');
 } finally {

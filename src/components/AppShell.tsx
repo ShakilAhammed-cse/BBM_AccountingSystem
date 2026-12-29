@@ -41,6 +41,7 @@ function navFor(user: User): NavGroup[] {
       {href: '/settings', label: 'ফর্ম ও পণ্য সেটিংস', icon: '⚙️', desc: 'ফর্মের ঘর ও পণ্য', show: can(user, 'manage_fields')},
       {href: '/pathao', label: 'পাঠাও সেটিংস', icon: '🛵', desc: 'স্টোর, সাব-দোকান, সংযোগ', show: staffManager},
       {href: '/profile', label: 'পাসওয়ার্ড সেটিংস', icon: '🔑', desc: 'নিজের পাসওয়ার্ড বদল'},
+      {href: '/old-data', label: 'পুরোনো হিসাব মুছুন', icon: '🗑️', desc: 'এক্সেলে রেখে নতুন করে শুরু', show: owner},
     ]},
     one({href: '/audit', label: 'অডিট', icon: '🔍', desc: 'কে কখন কী বদলেছে', show: owner}),
     one({href: '/guide', label: 'সহায়িকা', icon: '❓', desc: 'কীভাবে ব্যবহার করবেন'}),

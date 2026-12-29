@@ -94,6 +94,8 @@ export type ReportInput = {
   sales: { entryDate: string; orderNo: string | null; customerName: string | null; productName: string | null; quantity: number | null; staffName: string | null; amount: number; outcome: string; costs: number; commission: number; net: number; paymentMethod: string; source: string }[];
   expenses: { entryDate: string; typeLabel: string; category: string; description: string; staffName: string | null; paymentMethod: string; amount: number; source: string }[];
   staffPerf: { name: string; role: string; calls: number; confirmed: number; delivered: number; commission: number; revenue: number; pending: number; lost: number }[];
+  /** More plain sheets, added at the end. */
+  extra?: { name: string; cols: [title: string, width: number][]; rows: (string | number | null)[][] }[];
   salary: { name: string; role: string; present: number; leave: number; absent: number; base: number; deliveries: number; commission: number; bonus: number; deduction: number; advance: number; net: number; payable: number; status: string }[] | null;
 };
 
@@ -132,6 +134,7 @@ export async function buildReportWorkbook(input: ReportInput): Promise<Uint8Arra
     ["খরচ খাতা", "ক্রয়, খরচ, বেতন ও কমিশন"],
     ["স্টাফ পারফরম্যান্স", "কল, কনফার্ম, ডেলিভারি ও কমিশন"],
     ...(input.salary ? [["বেতন ও হাজিরা", "উপস্থিতি ও প্রদেয় বেতন"]] : []),
+    ...(input.extra ?? []).map((x) => [x.name, `${x.rows.length}টি এন্ট্রি`]),
   ];
   for (const g of sheetGuide) {
     s1.getCell(r, 1).value = g[0];
@@ -415,6 +418,18 @@ export async function buildReportWorkbook(input: ReportInput): Promise<Uint8Arra
     textCell(s8.getCell(r, i), { bold: true, center: i <= 5 && i >= 3 });
     if (i >= 6) money(s8.getCell(r, i), i >= 8);
   });
+
+  for (const x of input.extra ?? []) {
+    const ws = wb.addWorksheet(x.name, { views: [{ state: "frozen", ySplit: 3 }] });
+    widths(ws, x.cols.map((c) => c[1]));
+    title(ws, x.name, `${input.meta.from} থেকে ${input.meta.to}`, x.cols.length);
+    headers(ws, 3, x.cols.map((c) => c[0]), GREEN);
+    x.rows.forEach((row, n) => row.forEach((v, i) => {
+      const c = ws.getCell(n + 4, i + 1);
+      c.value = v;
+      textCell(c);
+    }));
+  }
 
   return new Uint8Array(await wb.xlsx.writeBuffer());
 }
