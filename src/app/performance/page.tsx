@@ -4,13 +4,17 @@ import StaffPerformanceTable from '@/components/StaffPerformanceTable';
 import StaffSheetTable from '@/components/StaffSheetTable';
 import {GroupedBarChart, HBarChart} from '@/components/charts';
 import {RangeFilter} from '@/components/ledger-ui';
-import {Empty, MiniBar, PageHeader, Panel, Stat, Td, Th} from '@/components/ui';
+import {Empty, MiniBar, Notice, PageHeader, Panel, Stat, Td, Th} from '@/components/ui';
 import {sum} from '@/lib/agg';
 import {requireUser} from '@/lib/auth';
 import {addDays, monthBounds, monthLabel, num, taka, today, usd} from '@/lib/domain';
 import {bnDate, bnShortDate} from '@/lib/format';
 import {conversion, rateText} from '@/lib/order-meta';
-import {rangeFrom, type Query} from '@/lib/pages';
+import {finish, rangeFrom, type Query} from '@/lib/pages';
+import {getView, saveView, seesDollar} from '@/lib/prefs';
+import {isCallAgent, shownStaff} from '@/lib/staff-pick';
+import DollarSwitch from '@/components/DollarSwitch';
+import StaffPick from '@/components/StaffPick';
 import {staffDays, staffPerformance} from '@/lib/performance';
 
 /** Staff Performance Chart: this month unless another range is picked. */
@@ -24,16 +28,22 @@ export default async function Performance({searchParams}: {searchParams: Promise
   const isMonth = range === 'this_month' || range === 'last_month' || (from === whole.start && to === addDays(whole.end, -1));
   const label = isMonth ? monthLabel(month) : `${f ? bnDate(from) : 'শুরু'} – ${bnDate(to)}`;
   // Staff only ever see their own row.
-  const mine = user.role === 'staff' ? user.id : undefined, cost = !mine, end = addDays(to, 1);
-  const rows = await staffPerformance(from, end, mine), days = await staffDays(from, end, mine);
-  const person = rows.find(r => r.id === raw.staff) ?? rows[0];
+  const mine = user.role === 'staff' ? user.id : undefined, cost = await seesDollar(user), end = addDays(to, 1);
+  const everyone = await staffPerformance(from, end, mine), rows = mine ? everyone : shownStaff(everyone, (await getView(user)).staff);
+  const days = (await staffDays(from, end, mine)).filter(d => rows.some(r => r.id === d.user_id));
+  const person = everyone.find(r => r.id === raw.staff) ?? rows[0];
   const period = range ? `range=${range}` : `from=${f}&to=${t}`;
   const total = (k: 'calls' | 'confirmed' | 'delivered' | 'commission' | 'revenue') => sum(rows, r => Number(r[k]));
+  const back = `/performance?${period}`;
+  async function pick(fd: FormData) { 'use server'; const u = await requireUser(['owner', 'admin']); await finish(back, async () => { await saveView(u, {staff: fd.getAll('staff').map(String)}); return 'বাছাই করা স্টাফদের রিপোর্ট দেখানো হচ্ছে'; }); }
   const best = Math.max(1, ...rows.map(r => Number(r.delivered)));
 
   return <AppShell user={user}><div className="space-y-5">
     <PageHeader title="স্টাফ সেকশন" subtitle="Staff Performance Chart ও প্রত্যেক স্টাফের দৈনিক শিট। কল রিসিভ, কনফার্ম ও ডেলিভারি। কমিশন শুধু ডেলিভার্ড অর্ডারে যোগ হয়।" badge={label}/>
+    <Notice ok={raw.ok} error={raw.error}/>
     <RangeFilter path="/performance" range={range} from={f} to={t}/>
+    {everyone.length > 1 && <StaffPick key={rows.map(r => r.id).join()} people={everyone.map(p => ({id: p.id, name: p.name, title: p.job_title || p.role, agent: isCallAgent(p)}))} shown={rows.map(r => r.id)} action={pick}/>}
+    {user.role === 'owner' && <DollarSwitch back={back}/>}
     <section className="space-y-3"><h2 className="text-xl font-extrabold">📊 Staff Performance Chart{isMonth ? ' (Monthly)' : ''} — {label}</h2>
       <StaffPerformanceTable rows={rows} month={month} label={label} cost={cost}/></section>
     <section id="sheet" className="scroll-mt-20 space-y-3"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-extrabold">📋 Staff: {person?.name ?? '—'} ({monthLabel(month)})</h2><Link className="btn secondary" href="/calls">☎️ কল এন্ট্রি</Link></div>

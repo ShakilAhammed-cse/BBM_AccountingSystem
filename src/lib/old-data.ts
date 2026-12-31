@@ -118,29 +118,39 @@ export async function restoreOldData(user: User, rawId: string) {
   });
 }
 
-export type Sheet = {name: string; cols: [title: string, width: number][]; rows: (string | number | null)[][]};
-/** Books the normal Excel report does not have, up to a date. */
-export async function oldDataSheets(upto: string): Promise<Sheet[]> {
+export type Sheet = {name: string; cols: [title: string, width: number][]; rows: (string | number | null)[][]; money?: number[]};
+/** Books the normal Excel report does not have, within the dates. `keys` are those of the picker; without them all are made. */
+export async function extraSheets(f: {from?: string; to?: string; staff?: string; dollar: boolean}, keys?: string[]): Promise<Sheet[]> {
   const tk = (v: unknown) => (v == null ? null : Number(v) / 100), ATT: Record<string, string> = {present: 'উপস্থিত', leave: 'ছুটি', absent: 'অনুপস্থিত', weekend: 'সাপ্তাহিক ছুটি'};
-  const days = await sql`SELECT date::text date, opening, counted, note FROM cash_days WHERE date <= ${upto} ORDER BY date`;
-  const cash = await sql`SELECT date::text date, direction, amount, title FROM cash_entries WHERE deleted_at IS NULL AND date <= ${upto} ORDER BY date, created_at`;
-  const calls = await sql`SELECT c.date::text date, u.name, c.calls, c.dollar_cost, c.confirmed_orders FROM call_logs c JOIN users u ON u.id = c.user_id WHERE c.date <= ${upto} ORDER BY c.date, u.name`;
-  const att = await sql`SELECT a.date::text date, u.name, a.status, a.note FROM attendance a JOIN users u ON u.id = a.user_id WHERE a.date <= ${upto} ORDER BY a.date, u.name`;
-  const pay = await sql`SELECT to_char(s.month, 'YYYY-MM') AS month, u.name, s.amount, s.bonus, s.deduction, s.advance, s.paid, s.paid_on::text paid_on, s.notes FROM salaries s JOIN users u ON u.id = s.user_id WHERE s.month <= ${upto} ORDER BY s.month, u.name`;
-  const said = await sql`SELECT to_char(c.month, 'YYYY-MM') AS month, u.name, c.author, c.message FROM salary_comments c JOIN users u ON u.id = c.user_id WHERE c.month <= ${upto} ORDER BY c.month, c.created_at`;
-  const goals = await sql`SELECT to_char(g.month, 'YYYY-MM') AS month, u.name, g.calls, g.orders, g.deliveries FROM staff_targets g JOIN users u ON u.id = g.user_id WHERE g.month <= ${upto} ORDER BY g.month, u.name`;
-  const back = await sql`SELECT t.order_no, t.product, r.condition, r.received_on::text received_on, r.note FROM order_returns r JOIN transactions t ON t.id = r.transaction_id WHERE t.deleted_at IS NULL AND t.date <= ${upto} ORDER BY t.order_no`;
-  const memos = await sql`SELECT m.date::text date, m.note, string_agg(COALESCE('#' || t.order_no, 'E' || e.entry_no), ', ') used FROM memos m LEFT JOIN memo_links l ON l.memo_id = m.id LEFT JOIN transactions t ON t.id = l.transaction_id LEFT JOIN expenses e ON e.id = l.expense_id
-    WHERE m.deleted_at IS NULL AND m.date <= ${upto} GROUP BY m.id ORDER BY m.date`;
-  return [
-    {name: 'নগদ ক্যাশ', cols: [['তারিখ', 13], ['দিনের শুরুতে (৳)', 18], ['গুনে পাওয়া (৳)', 18], ['মন্তব্য', 40]], rows: days.map((d: any) => [d.date, tk(d.opening), tk(d.counted), d.note])},
-    {name: 'ক্যাশ লেনদেন', cols: [['তারিখ', 13], ['ধরন', 14], ['পরিমাণ (৳)', 16], ['কীসের টাকা', 40]], rows: cash.map((e: any) => [e.date, e.direction === 'in' ? 'এসেছে' : 'বের হয়েছে', tk(e.amount), e.title])},
-    {name: 'কল লগ', cols: [['তারিখ', 13], ['স্টাফ', 24], ['মোট কল', 12], ['ডলার কস্ট ($)', 16], ['কনফার্মড অর্ডার', 18]], rows: calls.map((c: any) => [c.date, c.name, Number(c.calls), tk(c.dollar_cost), c.confirmed_orders == null ? null : Number(c.confirmed_orders)])},
-    {name: 'হাজিরা', cols: [['তারিখ', 13], ['স্টাফ', 24], ['অবস্থা', 16], ['মন্তব্য', 40]], rows: att.map((a: any) => [a.date, a.name, ATT[a.status] ?? a.status, a.note])},
-    {name: 'সব মাসের বেতন', cols: [['মাস', 11], ['স্টাফ', 24], ['মূল বেতন', 14], ['বোনাস', 12], ['কর্তন', 12], ['অগ্রিম', 12], ['পরিশোধ', 14], ['পরিশোধের তারিখ', 18], ['মন্তব্য', 40]], rows: pay.map((s: any) => [s.month, s.name, tk(s.amount), tk(s.bonus), tk(s.deduction), tk(s.advance), s.paid ? 'পরিশোধিত' : 'বাকি', s.paid_on, s.notes])},
-    {name: 'বেতনের মন্তব্য', cols: [['মাস', 11], ['স্টাফ', 24], ['লিখেছেন', 20], ['মন্তব্য', 60]], rows: said.map((c: any) => [c.month, c.name, c.author, c.message])},
-    {name: 'টার্গেট', cols: [['মাস', 11], ['স্টাফ', 24], ['কল', 10], ['অর্ডার', 10], ['ডেলিভারি', 12]], rows: goals.map((g: any) => [g.month, g.name, Number(g.calls), Number(g.orders), Number(g.deliveries)])},
-    {name: 'রিটার্ন পণ্য', cols: [['অর্ডার', 12], ['পণ্য', 36], ['অবস্থা', 20], ['হাতে এসেছে', 14], ['মন্তব্য', 40]], rows: back.map((b: any) => [`#${b.order_no}`, b.product, CONDITIONS[b.condition as keyof typeof CONDITIONS], b.received_on, b.note])},
-    {name: 'মেমো', cols: [['তারিখ', 13], ['মন্তব্য', 50], ['কোন অর্ডার / এন্ট্রি', 40]], rows: memos.map((m: any) => [m.date, m.note, m.used])},
-  ];
+  const dates = (col: string) => sql`${f.from ? sql`AND ${sql(col)} >= ${f.from}` : sql``} ${f.to ? sql`AND ${sql(col)} <= ${f.to}` : sql``}`;
+  // Monthly rows are dated the first of the month: a range that starts inside a month still takes that month.
+  const months = (col: string) => sql`${f.from ? sql`AND ${sql(col)} >= ${f.from.slice(0, 7) + '-01'}` : sql``} ${f.to ? sql`AND ${sql(col)} <= ${f.to}` : sql``}`;
+  const one = f.staff ? sql`AND u.id = ${f.staff}` : sql``;
+  const make: Record<string, () => Promise<Sheet>> = {
+    cash: async () => ({name: 'নগদ ক্যাশ', cols: [['তারিখ', 13], ['দিনের শুরুতে (৳)', 18], ['গুনে পাওয়া (৳)', 18], ['মন্তব্য', 40]],
+      rows: (await sql`SELECT date::text date, opening, counted, note FROM cash_days WHERE true ${dates('date')} ORDER BY cash_days.date`).map((d: any) => [d.date, tk(d.opening), tk(d.counted), d.note])}),
+    cash_entries: async () => ({name: 'ক্যাশ লেনদেন', cols: [['তারিখ', 13], ['ধরন', 14], ['পরিমাণ (৳)', 16], ['কীসের টাকা', 40]],
+      rows: (await sql`SELECT date::text date, direction, amount, title FROM cash_entries WHERE deleted_at IS NULL ${dates('date')} ORDER BY cash_entries.date, created_at`).map((e: any) => [e.date, e.direction === 'in' ? 'এসেছে' : 'বের হয়েছে', tk(e.amount), e.title])}),
+    calls: async () => ({name: 'কল লগ', cols: [['তারিখ', 13], ['স্টাফ', 24], ['মোট কল', 12], ...(f.dollar ? [['ডলার কস্ট ($)', 16] as [string, number]] : []), ['কনফার্মড অর্ডার', 18]],
+      rows: (await sql`SELECT c.date::text date, u.name, c.calls, c.dollar_cost, c.confirmed_orders FROM call_logs c JOIN users u ON u.id = c.user_id WHERE true ${dates('c.date')} ${one} ORDER BY c.date, u.name`)
+        .map((c: any) => [c.date, c.name, Number(c.calls), ...(f.dollar ? [tk(c.dollar_cost)] : []), c.confirmed_orders == null ? null : Number(c.confirmed_orders)])}),
+    attendance: async () => ({name: 'হাজিরা', cols: [['তারিখ', 13], ['স্টাফ', 24], ['অবস্থা', 16], ['মন্তব্য', 40]],
+      rows: (await sql`SELECT a.date::text date, u.name, a.status, a.note FROM attendance a JOIN users u ON u.id = a.user_id WHERE true ${dates('a.date')} ${one} ORDER BY a.date, u.name`).map((a: any) => [a.date, a.name, ATT[a.status] ?? a.status, a.note])}),
+    salaries: async () => ({name: 'সব মাসের বেতন', cols: [['মাস', 11], ['স্টাফ', 24], ['মূল বেতন', 14], ['বোনাস', 12], ['কর্তন', 12], ['অগ্রিম', 12], ['পরিশোধ', 14], ['পরিশোধের তারিখ', 18], ['মন্তব্য', 40]],
+      rows: (await sql`SELECT to_char(s.month, 'YYYY-MM') AS month, u.name, s.amount, s.bonus, s.deduction, s.advance, s.paid, s.paid_on::text paid_on, s.notes FROM salaries s JOIN users u ON u.id = s.user_id WHERE true ${months('s.month')} ${one} ORDER BY s.month, u.name`)
+        .map((s: any) => [s.month, s.name, tk(s.amount), tk(s.bonus), tk(s.deduction), tk(s.advance), s.paid ? 'পরিশোধিত' : 'বাকি', s.paid_on, s.notes])}),
+    salary_notes: async () => ({name: 'বেতনের মন্তব্য', cols: [['মাস', 11], ['স্টাফ', 24], ['লিখেছেন', 20], ['মন্তব্য', 60]],
+      rows: (await sql`SELECT to_char(c.month, 'YYYY-MM') AS month, u.name, c.author, c.message FROM salary_comments c JOIN users u ON u.id = c.user_id WHERE true ${months('c.month')} ${one} ORDER BY c.month, c.created_at`).map((c: any) => [c.month, c.name, c.author, c.message])}),
+    targets: async () => ({name: 'টার্গেট', cols: [['মাস', 11], ['স্টাফ', 24], ['কল', 10], ['অর্ডার', 10], ['ডেলিভারি', 12]],
+      rows: (await sql`SELECT to_char(g.month, 'YYYY-MM') AS month, u.name, g.calls, g.orders, g.deliveries FROM staff_targets g JOIN users u ON u.id = g.user_id WHERE true ${months('g.month')} ${one} ORDER BY g.month, u.name`).map((g: any) => [g.month, g.name, Number(g.calls), Number(g.orders), Number(g.deliveries)])}),
+    returns: async () => ({name: 'রিটার্ন পণ্য', cols: [['অর্ডার', 12], ['পণ্য', 36], ['অবস্থা', 20], ['হাতে এসেছে', 14], ['মন্তব্য', 40]],
+      rows: (await sql`SELECT t.order_no, t.product, r.condition, r.received_on::text received_on, r.note FROM order_returns r JOIN transactions t ON t.id = r.transaction_id WHERE t.deleted_at IS NULL ${dates('t.date')} ${f.staff ? sql`AND t.staff_id = ${f.staff}` : sql``} ORDER BY t.order_no`)
+        .map((b: any) => [`#${b.order_no}`, b.product, CONDITIONS[b.condition as keyof typeof CONDITIONS], b.received_on, b.note])}),
+    memos: async () => ({name: 'মেমো', cols: [['তারিখ', 13], ['মন্তব্য', 50], ['কোন অর্ডার / এন্ট্রি', 40]],
+      rows: (await sql`SELECT m.date::text date, m.note, string_agg(COALESCE('#' || t.order_no, 'E' || e.entry_no), ', ') used FROM memos m LEFT JOIN memo_links l ON l.memo_id = m.id LEFT JOIN transactions t ON t.id = l.transaction_id LEFT JOIN expenses e ON e.id = l.expense_id
+        WHERE m.deleted_at IS NULL ${dates('m.date')} GROUP BY m.id ORDER BY m.date`).map((m: any) => [m.date, m.note, m.used])}),
+  };
+  const out: Sheet[] = [];
+  for (const k of Object.keys(make)) if (!keys || keys.includes(k)) out.push(await make[k]());
+  return out;
 }

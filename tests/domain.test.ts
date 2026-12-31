@@ -1,4 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {digits,money,totals,validDate} from '../src/lib/domain';
+import {shownStaff} from '../src/lib/staff-pick';
+import {PAGE_KEYS, excelGroups, leaves} from '../src/lib/report-items';
 test('Bangla digits convert',()=>assert.equal(digits('১২৩৪৫'),'12345'));
 test('money stores paisa',()=>{assert.equal(money('100'),10000);assert.equal(money('১০.৫০'),1050)});
 test('profit totals',()=>assert.deepEqual(totals([{sale:1000,purchase:600,extra:100}]),{sale:1000,purchase:600,extra:100,profit:300}));
@@ -33,3 +35,17 @@ test('typed COD wins over sale minus advance',()=>{assert.equal(cod(100000,20000
 test('six and twelve month ranges',()=>{assert.deepEqual(presetRange('6m','2026-03-15'),{from:'2025-10-01',to:'2026-03-15'});assert.deepEqual(presetRange('12m','2026-12-24'),{from:'2026-01-01',to:'2026-12-24'})});
 import {dollars,usd} from '../src/lib/domain';
 test('dollar cost is kept in cents',()=>{assert.equal(dollars('12.5'),1250);assert.equal(dollars('$ ১,২৩৪.০৫'),123405);assert.equal(dollars('0'),0);assert.equal(dollars('  '),null);for(const bad of ['-5','1.234','abc','1.'])assert.throws(()=>dollars(bad),/ডলার/);assert.equal(usd(1250),'$ 12.50');assert.equal(usd('123400'),'$ 1,234');assert.equal(usd(null),'$ 0')});
+
+test('performance shows the call agents first, then whoever was chosen', () => {
+  const p = (id: string, job_title: string, calls = 0) => ({id, job_title, calls}), all = [p('a', 'কল এজেন্ট'), p('b', 'Product Coordinator'), p('c', '', 4)];
+  const ids = (chosen: string[] | null) => shownStaff(all, chosen).map(x => x.id).join('');
+  assert.equal(ids(null), 'ac');
+  assert.equal(ids(['b', 'c']), 'bc');
+  assert.equal(ids(['gone']), 'abc');
+});
+test('every report box has its own key, and pay is for the owner only', () => {
+  const owner = leaves(excelGroups(true)), admin = leaves(excelGroups(false));
+  assert.equal(new Set(owner).size, owner.length);
+  assert.deepEqual(owner.filter(k => !admin.includes(k)), ['salary', 'salaries', 'salary_notes']);
+  assert.equal(new Set(PAGE_KEYS).size, PAGE_KEYS.length);
+});

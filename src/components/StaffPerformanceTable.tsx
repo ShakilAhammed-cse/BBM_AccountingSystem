@@ -3,7 +3,7 @@ import {monthLabel,numberBn,taka,usd} from '@/lib/domain';
 import {conversion} from '@/lib/order-meta';
 import type {StaffPerformance} from '@/lib/performance';
 
-/** Image 1: "Staff Performance Chart (Monthly)", same columns as the paper chart. `cost` adds the dollar cost, for managers only. */
+/** Image 1: "Staff Performance Chart (Monthly)", same columns as the paper chart. `cost` adds the dollar cost (see seesDollar). */
 export default function StaffPerformanceTable({rows,month,label=monthLabel(month),cost}:{rows:StaffPerformance[];month:string;label?:string;cost:boolean}){
   const t=rows.reduce((a,r)=>({calls:a.calls+Number(r.calls),dollar:a.dollar+Number(r.dollar_cost),confirmed:a.confirmed+Number(r.confirmed),delivered:a.delivered+Number(r.delivered),commission:a.commission+Number(r.commission)}),{calls:0,dollar:0,confirmed:0,delivered:0,commission:0});
   return <div className="table-wrap"><table className="sheet"><thead><tr><th>Date</th><th>Staff Name</th><th>Received Calls</th>{cost&&<th>Dollar Cost</th>}<th>Confirmed Order</th><th>Delivered Order</th><th>Call to Order Conversion</th><th>Commission</th></tr></thead>

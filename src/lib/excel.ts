@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import { BRAND, COURIERS, PAYMENTS, bnMonthLabel } from "./format";
 import { currentMonth } from "./domain";
 import { STATUS_LABEL } from "./order-meta";
+import { addCharts, type ChartSheet } from "./excel-charts";
 
 /* ---------------- স্টাইল হেল্পার ---------------- */
 const GREEN = "FF047857";
@@ -79,6 +80,12 @@ function toDate(iso: string | null | undefined): ExcelJS.CellValue {
 /* ================================================================
    ১) অ্যাপের ডেটা থেকে পূর্ণ রিপোর্ট ওয়ার্কবুক (৮টি শিট)
    ================================================================ */
+/** Sheets always built here, by the key used in the picker. */
+const SHEETS: Record<string, string> = {
+  summary: "সারসংক্ষেপ", daily: "দৈনিক হিসাব", monthly: "মাসিক হিসাব", orders: "অর্ডার খাতা",
+  sales: "বিক্রয় খাতা", expenses: "খরচ খাতা", staff: "স্টাফ পারফরম্যান্স", salary: "বেতন ও হাজিরা",
+};
+
 export type ReportInput = {
   meta: { from: string; to: string; label: string };
   kpi: { label: string; value: number; red?: boolean }[];
@@ -94,8 +101,12 @@ export type ReportInput = {
   sales: { entryDate: string; orderNo: string | null; customerName: string | null; productName: string | null; quantity: number | null; staffName: string | null; amount: number; outcome: string; costs: number; commission: number; net: number; paymentMethod: string; source: string }[];
   expenses: { entryDate: string; typeLabel: string; category: string; description: string; staffName: string | null; paymentMethod: string; amount: number; source: string }[];
   staffPerf: { name: string; role: string; calls: number; confirmed: number; delivered: number; commission: number; revenue: number; pending: number; lost: number }[];
-  /** More plain sheets, added at the end. */
-  extra?: { name: string; cols: [title: string, width: number][]; rows: (string | number | null)[][] }[];
+  /** More plain sheets, added at the end. `money` names the columns that hold taka, counted from 0. */
+  extra?: { name: string; cols: [title: string, width: number][]; rows: (string | number | null)[][]; money?: number[] }[];
+  /** Charts with their figures, each on its own sheet. */
+  charts?: ChartSheet[];
+  /** Keys of the sheets to keep. Without it every sheet is kept. */
+  only?: string[];
   salary: { name: string; role: string; present: number; leave: number; absent: number; base: number; deliveries: number; commission: number; bonus: number; deduction: number; advance: number; net: number; payable: number; status: string }[] | null;
 };
 
@@ -103,6 +114,8 @@ export async function buildReportWorkbook(input: ReportInput): Promise<Uint8Arra
   const wb = new ExcelJS.Workbook();
   wb.creator = BRAND;
   wb.created = new Date();
+  const dropped = input.only ? Object.keys(SHEETS).filter((k) => !input.only!.includes(k)).map((k) => SHEETS[k]) : [];
+  const charts = input.charts ?? [];
 
   /* ---------- শিট ১: সারসংক্ষেপ ---------- */
   const s1 = wb.addWorksheet("সারসংক্ষেপ", { views: [{ showGridLines: false }] });
@@ -135,7 +148,8 @@ export async function buildReportWorkbook(input: ReportInput): Promise<Uint8Arra
     ["স্টাফ পারফরম্যান্স", "কল, কনফার্ম, ডেলিভারি ও কমিশন"],
     ...(input.salary ? [["বেতন ও হাজিরা", "উপস্থিতি ও প্রদেয় বেতন"]] : []),
     ...(input.extra ?? []).map((x) => [x.name, `${x.rows.length}টি এন্ট্রি`]),
-  ];
+    ...charts.map((c) => [c.name, "চার্ট"]),
+  ].filter((g) => !dropped.includes(g[0]));
   for (const g of sheetGuide) {
     s1.getCell(r, 1).value = g[0];
     textCell(s1.getCell(r, 1), { bold: true, fill: GREY_LIGHT });
@@ -367,59 +381,65 @@ export async function buildReportWorkbook(input: ReportInput): Promise<Uint8Arra
   });
 
   // Pay is shown to the owner only.
-  if (!input.salary) return new Uint8Array(await wb.xlsx.writeBuffer());
-
-  /* ---------- শিট ৮: বেতন ও হাজিরা ---------- */
-  const s8 = wb.addWorksheet("বেতন ও হাজিরা", { views: [{ state: "frozen", ySplit: 3 }] });
-  widths(s8, [20, 20, 10, 9, 11, 13, 11, 11, 10, 10, 10, 14, 13, 11]);
-  title(s8, "বেতন ও হাজিরা হিসাব", "উপস্থিতি অনুযায়ী প্রদেয় বেতন ও কমিশন", 14);
-  headers(s8, 3, ["স্টাফ", "পদ", "উপস্থিত", "ছুটি", "অনুপস্থিত", "মূল বেতন", "ডেলিভারি", "কমিশন", "বোনাস", "কর্তন", "অগ্রিম", "নিট বেতন", "মোট প্রদেয়", "স্ট্যাটাস"], GREEN);
-  r = 4;
-  for (const x of input.salary) {
-    s8.getCell(r, 1).value = x.name;
-    textCell(s8.getCell(r, 1), { bold: true });
-    s8.getCell(r, 2).value = x.role;
-    textCell(s8.getCell(r, 2));
-    s8.getCell(r, 3).value = x.present;
-    textCell(s8.getCell(r, 3), { center: true, fill: GREEN_LIGHT, color: GREEN });
-    s8.getCell(r, 4).value = x.leave;
-    textCell(s8.getCell(r, 4), { center: true, fill: AMBER_LIGHT, color: AMBER });
-    s8.getCell(r, 5).value = x.absent;
-    textCell(s8.getCell(r, 5), { center: true, fill: RED_LIGHT, color: RED });
-    s8.getCell(r, 6).value = tk(x.base);
-    money(s8.getCell(r, 6));
-    s8.getCell(r, 7).value = x.deliveries;
-    textCell(s8.getCell(r, 7), { center: true });
-    s8.getCell(r, 8).value = tk(x.commission);
-    money(s8.getCell(r, 8), true);
-    s8.getCell(r, 9).value = tk(x.bonus);
-    money(s8.getCell(r, 9));
-    s8.getCell(r, 10).value = tk(x.deduction);
-    money(s8.getCell(r, 10), true);
-    s8.getCell(r, 11).value = tk(x.advance);
-    money(s8.getCell(r, 11), true);
-    s8.getCell(r, 12).value = tk(x.net);
-    money(s8.getCell(r, 12), true);
-    textCell(s8.getCell(r, 12), { bold: true });
-    money(s8.getCell(r, 12), true);
-    s8.getCell(r, 13).value = tk(x.payable);
-    money(s8.getCell(r, 13), true);
-    textCell(s8.getCell(r, 13), { bold: true });
-    money(s8.getCell(r, 13), true);
-    s8.getCell(r, 14).value = x.status === "paid" ? "পরিশোধিত" : "বাকি";
-    textCell(s8.getCell(r, 14), { center: true, bold: true, fill: x.status === "paid" ? GREEN_LIGHT : RED_LIGHT, color: x.status === "paid" ? GREEN : RED });
-    r++;
+  if (input.salary) {
+    /* ---------- শিট ৮: বেতন ও হাজিরা ---------- */
+    const s8 = wb.addWorksheet("বেতন ও হাজিরা", { views: [{ state: "frozen", ySplit: 3 }] });
+    widths(s8, [20, 20, 10, 9, 11, 13, 11, 11, 10, 10, 10, 14, 13, 11]);
+    title(s8, "বেতন ও হাজিরা হিসাব", "উপস্থিতি অনুযায়ী প্রদেয় বেতন ও কমিশন", 14);
+    headers(s8, 3, ["স্টাফ", "পদ", "উপস্থিত", "ছুটি", "অনুপস্থিত", "মূল বেতন", "ডেলিভারি", "কমিশন", "বোনাস", "কর্তন", "অগ্রিম", "নিট বেতন", "মোট প্রদেয়", "স্ট্যাটাস"], GREEN);
+    r = 4;
+    for (const x of input.salary) {
+      s8.getCell(r, 1).value = x.name;
+      textCell(s8.getCell(r, 1), { bold: true });
+      s8.getCell(r, 2).value = x.role;
+      textCell(s8.getCell(r, 2));
+      s8.getCell(r, 3).value = x.present;
+      textCell(s8.getCell(r, 3), { center: true, fill: GREEN_LIGHT, color: GREEN });
+      s8.getCell(r, 4).value = x.leave;
+      textCell(s8.getCell(r, 4), { center: true, fill: AMBER_LIGHT, color: AMBER });
+      s8.getCell(r, 5).value = x.absent;
+      textCell(s8.getCell(r, 5), { center: true, fill: RED_LIGHT, color: RED });
+      s8.getCell(r, 6).value = tk(x.base);
+      money(s8.getCell(r, 6));
+      s8.getCell(r, 7).value = x.deliveries;
+      textCell(s8.getCell(r, 7), { center: true });
+      s8.getCell(r, 8).value = tk(x.commission);
+      money(s8.getCell(r, 8), true);
+      s8.getCell(r, 9).value = tk(x.bonus);
+      money(s8.getCell(r, 9));
+      s8.getCell(r, 10).value = tk(x.deduction);
+      money(s8.getCell(r, 10), true);
+      s8.getCell(r, 11).value = tk(x.advance);
+      money(s8.getCell(r, 11), true);
+      s8.getCell(r, 12).value = tk(x.net);
+      money(s8.getCell(r, 12), true);
+      textCell(s8.getCell(r, 12), { bold: true });
+      money(s8.getCell(r, 12), true);
+      s8.getCell(r, 13).value = tk(x.payable);
+      money(s8.getCell(r, 13), true);
+      textCell(s8.getCell(r, 13), { bold: true });
+      money(s8.getCell(r, 13), true);
+      s8.getCell(r, 14).value = x.status === "paid" ? "পরিশোধিত" : "বাকি";
+      textCell(s8.getCell(r, 14), { center: true, bold: true, fill: x.status === "paid" ? GREEN_LIGHT : RED_LIGHT, color: x.status === "paid" ? GREEN : RED });
+      r++;
+    }
+    s8.getCell(r, 1).value = "মোট";
+    textCell(s8.getCell(r, 1), { bold: true, fill: GREEN_LIGHT, color: GREEN });
+    [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].forEach((i) => {
+      const col = s8.getColumn(i).letter;
+      s8.getCell(r, i).value = { formula: `SUM(${col}3:${col}${r - 1})` };
+      textCell(s8.getCell(r, i), { bold: true, center: i <= 5 && i >= 3 });
+      if (i >= 6) money(s8.getCell(r, i), i >= 8);
+    });
   }
-  s8.getCell(r, 1).value = "মোট";
-  textCell(s8.getCell(r, 1), { bold: true, fill: GREEN_LIGHT, color: GREEN });
-  [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].forEach((i) => {
-    const col = s8.getColumn(i).letter;
-    s8.getCell(r, i).value = { formula: `SUM(${col}3:${col}${r - 1})` };
-    textCell(s8.getCell(r, i), { bold: true, center: i <= 5 && i >= 3 });
-    if (i >= 6) money(s8.getCell(r, i), i >= 8);
-  });
 
-  for (const x of input.extra ?? []) {
+  const chartSheets = charts.map((c) => ({
+    name: c.name,
+    cols: [["নাম", 24], ...c.series.map((s) => [`${s.name} (৳)`, 16])] as [string, number][],
+    rows: c.labels.map((l, n) => [l, ...c.series.map((s) => s.values[n])]),
+    money: c.series.map((_, i) => i + 1),
+  }));
+  for (const x of [...(input.extra ?? []), ...chartSheets]) {
     const ws = wb.addWorksheet(x.name, { views: [{ state: "frozen", ySplit: 3 }] });
     widths(ws, x.cols.map((c) => c[1]));
     title(ws, x.name, `${input.meta.from} থেকে ${input.meta.to}`, x.cols.length);
@@ -427,11 +447,14 @@ export async function buildReportWorkbook(input: ReportInput): Promise<Uint8Arra
     x.rows.forEach((row, n) => row.forEach((v, i) => {
       const c = ws.getCell(n + 4, i + 1);
       c.value = v;
-      textCell(c);
+      if (x.money?.includes(i)) money(c, Number(v) < 0);
+      else textCell(c);
     }));
   }
 
-  return new Uint8Array(await wb.xlsx.writeBuffer());
+  for (const name of dropped) if (wb.getWorksheet(name)) wb.removeWorksheet(wb.getWorksheet(name)!.id);
+  const file = new Uint8Array(await wb.xlsx.writeBuffer());
+  return charts.length ? addCharts(file, charts) : file;
 }
 
 /* ================================================================

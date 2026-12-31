@@ -2,7 +2,7 @@ import {monthBounds, monthDays, numberBn, shortDate, taka, usd} from '@/lib/doma
 import {conversion} from '@/lib/order-meta';
 import {dailyPerformance} from '@/lib/performance';
 
-/** Image 2: one staff member's sheet, one row per day of the month. `cost` adds the dollar cost, for managers only. */
+/** Image 2: one staff member's sheet, one row per day of the month. `cost` adds the dollar cost (see seesDollar). */
 export default async function StaffSheetTable({staffId, month, cost}: {staffId: string; month: string; cost: boolean}) {
   const {start, end} = monthBounds(month);
   const byDate = new Map((await dailyPerformance(staffId, start, end)).map(r => [r.date, r]));

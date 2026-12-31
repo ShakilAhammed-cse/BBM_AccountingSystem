@@ -9,6 +9,10 @@ import {currentMonth, monthBounds, monthDays, num, taka, usd} from '@/lib/domain
 import {bnDateLong, bnMonthLabel, bnShortDate, pct} from '@/lib/format';
 import {finish, idParam, type Query} from '@/lib/pages';
 import {canManageRates, staffDays, staffPerformance} from '@/lib/performance';
+import {getView, saveView, seesDollar} from '@/lib/prefs';
+import {isCallAgent, shownStaff} from '@/lib/staff-pick';
+import DollarSwitch from '@/components/DollarSwitch';
+import StaffPick from '@/components/StaffPick';
 import {isMonth, saveTargets, targetsFor} from '@/lib/targets';
 
 type Counts = {calls: number; dollar_cost: number; confirmed: number; delivered: number; commission: number};
@@ -19,8 +23,9 @@ const tone = (part: number, whole: number) => { const v = whole ? (part / whole)
 /** The paper charts for one month: everyone by date, one person by day, and targets. */
 export default async function PerformanceChart({searchParams}: {searchParams: Promise<Query>}) {
   const user = await requireUser(), q = await searchParams, month = isMonth(q.month) ? q.month : currentMonth();
-  const {start, end} = monthBounds(month), mine = user.role === 'staff' ? user.id : undefined, cost = !mine, canSet = canManageRates(user);
-  const people = await staffPerformance(start, end, mine), days = (await staffDays(start, end, mine)).sort((a, b) => a.date.localeCompare(b.date)), targets = await targetsFor(month);
+  const {start, end} = monthBounds(month), mine = user.role === 'staff' ? user.id : undefined, cost = await seesDollar(user), canSet = canManageRates(user);
+  const everyone = await staffPerformance(start, end, mine), people = mine ? everyone : shownStaff(everyone, (await getView(user)).staff);
+  const days = (await staffDays(start, end, mine)).filter(d => people.some(p => p.id === d.user_id)).sort((a, b) => a.date.localeCompare(b.date)), targets = await targetsFor(month);
   const only = people.find(p => p.id === idParam(q.who)), person = people.find(p => p.id === idParam(q.staff)) ?? only ?? people[0], empty = q.empty === '1';
   const shownDays = only ? days.filter(d => d.user_id === only.id) : days, dates = [...new Set(shownDays.map(d => d.date))];
   const own = new Map(days.filter(d => d.user_id === person?.id).map(d => [d.date, d]));
@@ -29,6 +34,8 @@ export default async function PerformanceChart({searchParams}: {searchParams: Pr
   const cells = (t: Counts) => <><Td className="font-semibold text-sky-700">{num(t.calls)}</Td>{cost && <Td className="font-semibold text-amber-700">{Number(t.dollar_cost) ? usd(t.dollar_cost) : '—'}</Td>}<Td className="font-semibold text-indigo-700">{num(t.confirmed)}</Td><Td className="font-bold text-emerald-700">{num(t.delivered)}</Td><Td className={`font-bold ${tone(Number(t.confirmed), Number(t.calls))}`}>{rate(Number(t.confirmed), Number(t.calls))}</Td><Td className="font-semibold text-rose-600">{Number(t.commission) ? taka(t.commission) : '—'}</Td></>;
   const staffOptions = people.map(p => <option key={p.id} value={p.id}>{p.name}</option>);
 
+  const back = `/performance-chart?month=${month}`;
+  async function pick(fd: FormData) { 'use server'; const u = await requireUser(['owner', 'admin']); await finish(back, async () => { await saveView(u, {staff: fd.getAll('staff').map(String)}); return 'বাছাই করা স্টাফদের রিপোর্ট দেখানো হচ্ছে'; }); }
   async function save(fd: FormData) {
     'use server';
     const u = await requireUser(), m = String(fd.get('month'));
@@ -44,12 +51,14 @@ export default async function PerformanceChart({searchParams}: {searchParams: Pr
       {people.length > 1 && <Field label="২ নম্বর ছকে"><select name="staff" defaultValue={person?.id} className={inputCls}>{staffOptions}</select></Field>}
       <Field label="খালি দিন"><select name="empty" defaultValue={empty ? '1' : ''} className={inputCls}><option value="">লুকান</option><option value="1">দেখান</option></select></Field>
       <button className={btnPrimary}>দেখুন</button></FilterForm></div>
+    {everyone.length > 1 && <StaffPick key={people.map(p => p.id).join()} people={everyone.map(p => ({id: p.id, name: p.name, title: p.job_title || p.role, agent: isCallAgent(p)}))} shown={people.map(p => p.id)} action={pick}/>}
+    {user.role === 'owner' && <DollarSwitch back={back}/>}
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
       <Stat label="মোট রিসিভ করা কল" value={num(all.calls)} tone="blue" icon="📞"/><Stat label="কনফার্ম অর্ডার" value={num(all.confirmed)} tone="indigo" icon="✅"/><Stat label="ডেলিভার্ড অর্ডার" value={num(all.delivered)} tone="green" icon="🚚"/>
       <Stat label="কল → অর্ডার" value={rate(all.confirmed, all.calls)} tone="blue" icon="🎯"/><Stat label="অর্ডার → ডেলিভারি" value={rate(all.delivered, all.confirmed)} tone="green" icon="📦"/><Stat label="মোট কমিশন" value={taka(all.commission)} tone="red" icon="🎖️"/>
     </div>
 
-    <Panel title="১. স্টাফ পারফরম্যান্স চার্ট (মাসিক)" subtitle={only ? only.name : 'সব স্টাফ, তারিখ অনুযায়ী'} bodyClass="!px-0 !pb-0">{!dates.length ? <Empty text="এই মাসে কোনো কাজ নেই"/> : <div className="scroll-hint max-h-[620px] overflow-auto"><table className="min-w-full">
+    <Panel title="১. স্টাফ পারফরম্যান্স চার্ট (মাসিক)" subtitle={only ? only.name : people.length < everyone.length ? `বাছাই করা ${num(people.length)} জন, তারিখ অনুযায়ী` : 'সব স্টাফ, তারিখ অনুযায়ী'} bodyClass="!px-0 !pb-0">{!dates.length ? <Empty text="এই মাসে কোনো কাজ নেই"/> : <div className="scroll-hint max-h-[620px] overflow-auto"><table className="min-w-full">
       <thead className="sticky top-0 z-10 bg-slate-50"><tr><Th>তারিখ</Th><Th>স্টাফের নাম</Th><Th>রিসিভ করা কল</Th>{cost && <Th>ডলার কস্ট</Th>}<Th>কনফার্ম অর্ডার</Th><Th>ডেলিভার্ড অর্ডার</Th><Th>কল/অর্ডার কনভার্সন</Th><Th>কমিশন</Th></tr></thead>
       <tbody className="divide-y divide-slate-100">{dates.map(date => { const rows = shownDays.filter(d => d.date === date); return <Fragment key={date}>
         {!only && <tr className="bg-slate-50"><Td className="font-bold text-slate-800">{bnDateLong(date)}</Td><Td className="text-[13px] font-bold text-slate-600">দিনের মোট ({num(rows.length)} জন)</Td>{cells(totals(rows))}</tr>}

@@ -4,6 +4,7 @@ import {requireUser} from '@/lib/auth';
 import {sql} from '@/lib/db';
 import {currentMonth,monthLabel} from '@/lib/domain';
 import {rateText} from '@/lib/order-meta';
+import {seesDollar} from '@/lib/prefs';
 import StaffSheetTable from '@/components/StaffSheetTable';
 
 /** Section for image 2: one staff member's daily sheet ("Staff: Saikat"). */
@@ -21,6 +22,6 @@ export default async function StaffSheet({searchParams}:{searchParams:Promise<Re
       <input type="month" name="month" defaultValue={month}/><button className="btn">দেখুন</button>
     </form>
     {person&&<p className="muted">{monthLabel(month)} · কমিশন রেট: {rateText(person.commission_type,person.commission_rate)}</p>}
-    {person&&<StaffSheetTable staffId={person.id} month={month} cost={user.role!=='staff'}/>}
+    {person&&<StaffSheetTable staffId={person.id} month={month} cost={await seesDollar(user)}/>}
   </AppShell>;
 }

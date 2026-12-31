@@ -31,6 +31,9 @@ export function listPeriods(from: string, to: string, group: Group): string[] {
   return out;
 }
 
+/** Days for a short range and months for a long one, unless one was asked for. */
+export const reportGroup = (from: string, to: string, asked?: string | null): Group => (asked === 'day' || asked === 'month' ? asked : listPeriods(from, to, 'day').length > 62 ? 'month' : 'day');
+
 /** Totals of every day or month in the range, empty ones included. */
 export function buildSeries(rows: Flat[], from: string, to: string, group: Group) {
   const buckets = new Map<string, Flat[]>(listPeriods(from, to, group).map(p => [p, []]));
